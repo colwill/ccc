@@ -269,6 +269,56 @@ async function fetchAsset(url: string): Promise<Buffer> {
   return Buffer.from(await res.arrayBuffer());
 }
 
+// The plugins the extension's own features run on: `ccc run` itself (server),
+// the edit tools agents write through (edit), the visualiser panel (vis), and
+// the `search`, `violations` and `pr_summary` tools (agents). Replays are added
+// only when someone turns recording on.
+export const WANTED_PLUGINS: readonly string[] = ['server', 'edit', 'vis', 'agents'];
+
+// `ccc add` fetches each plugin it is asked for, and what each needs
+const ADD_TIMEOUT_MS = 300_000;
+
+// Which of `names` this ccc finds no plugin for, as `ccc plugins --json` says.
+// A ccc from before plugins has every feature built in and no `plugins`
+// command, so it misses none.
+export function missingPlugins(bin: string, names: readonly string[]): Promise<string[]> {
+  return new Promise((resolve) => {
+    execFile(bin, ['plugins', '--json'], { timeout: 10_000, windowsHide: true }, (err, stdout) => {
+      if (err) {
+        resolve([]);
+        return;
+      }
+      try {
+        const found = (JSON.parse(stdout) as { found?: Array<{ name?: string }> }).found ?? [];
+        const here = new Set(found.map((f) => f.name));
+        resolve(names.filter((n) => !here.has(n)));
+      } catch {
+        resolve([]);
+      }
+    });
+  });
+}
+
+// `ccc add` for `names`, from the release this ccc came from, under a progress
+// notification. Resolves whether it worked; what ccc said goes to the log either way
+export function addPlugins(bin: string, names: readonly string[], log: Log): Promise<boolean> {
+  const what = names.join(' ');
+  return Promise.resolve(
+    vscode.window.withProgress(
+      { location: vscode.ProgressLocation.Notification, title: `Adding ccc plugins: ${names.join(', ')}` },
+      () =>
+        new Promise<boolean>((resolve) => {
+          log.info(`ccc add ${what}`);
+          execFile(bin, ['add', ...names], { timeout: ADD_TIMEOUT_MS, windowsHide: true }, (err, stdout, stderr) => {
+            for (const line of `${stdout}\n${stderr}`.split('\n')) if (line.trim()) log.info(`  ${line.trim()}`);
+            if (err) log.warn(`ccc add ${what} failed: ${err.message}`);
+            resolve(!err);
+          });
+        }),
+    ),
+  );
+}
+
 // run `<bin> --version`; undefined means "not a usable ccc binary"
 function probe(bin: string): Promise<string | undefined> {
   return new Promise((resolve) => {

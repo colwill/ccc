@@ -2,10 +2,13 @@
 
 Each section covers a ccc command: what it is for, how to call it, and every option it takes. Commands that take a `PATH` treat it as the project root, and it defaults to the current directory.
 
+The `ccc` binary does the analysis. Serving the map, the edit tools, the visualiser, transcript reports and replays are [plugins](#plugins) you add with `ccc add`.
+
 ## Quick start
 
 ```sh
-ccc init                                                        # write a starter .ccc/map.json
+ccc add server edit vis                                         # serving, ccc's edit tools and the visualiser
+ccc init                                                        # work out .ccc/map.json from the tree
 ccc run                                                         # serve the map on 127.0.0.1:6767
 claude mcp add --transport http ccc http://127.0.0.1:6767/mcp   # Claude Code
 copilot mcp add --transport http ccc http://127.0.0.1:6767/mcp  # Copilot
@@ -15,27 +18,32 @@ Then tell your agent to use the `ccc` MCP tools. [Developers And Agents](Advance
 
 ## Commands
 
-| Command | For |
-|---|---|
-| [`ccc install`](#ccc-install) | Putting the binary on your `PATH` |
-| [`ccc init`](#ccc-init) | Setting up `.ccc/`: the service map, and the surface other repositories read |
-| [`ccc run`](#ccc-run) | Serving the map to agents (MCP) and people (the visualiser) |
-| [`ccc changes`](#ccc-changes) | What a branch changed, function by function, and which services it puts at risk |
-| [`ccc insights`](#ccc-insights) | The full analysis as JSON, including which tests to run for the branch |
-| [`ccc probe`](#ccc-probe) | A copy of the project that records which tests ran which functions |
-| [`ccc deps`](#ccc-deps) | What a branch did to the dependency tree |
-| [`ccc audit`](#ccc-audit) | Known vulnerabilities in your locked dependencies |
-| [`ccc sast`](#ccc-sast) | Security risks in your own source |
-| [`ccc prompts`](#ccc-prompts) | Which agent request produced each change |
-| [`ccc pr-summary`](#ccc-pr-summary) | A pull request description built from those requests |
-| [`ccc violations`](#ccc-violations) | Where agents broke ccc's rules, read from their transcripts |
-| [`ccc replay`](#ccc-replay) | Recording and saving replays of agent sessions |
-| [`ccc voice`](#ccc-voice) | The narration voice replays are read with |
-| [`ccc login`](#ccc-login) | Signing in to runccc, for team-encrypted replays |
-| [`ccc logout`](#ccc-logout) | Signing out of runccc |
-| [`ccc whoami`](#ccc-whoami) | Who is signed in, and where this repository's replays are encrypted to |
-| [`ccc scan`](#ccc-scan) | Writing the map to disk as markdown |
-| [`ccc tokenize`](#ccc-tokenize) | Writing the map as a pre-encoded token stream |
+| Command | For | Comes with |
+|---|---|---|
+| [`ccc install`](#ccc-install) | Putting the binary on your `PATH` | |
+| [`ccc add`](#ccc-add) | Adding plugins from a ccc release | |
+| [`ccc remove`](#ccc-remove) | Taking added plugins off this machine | |
+| [`ccc plugins`](#ccc-plugins) | Which plugins are here, and what a release carries | |
+| [`ccc init`](#ccc-init) | Setting up `.ccc/`: the service map, and the surface other repositories read | |
+| [`ccc run`](#ccc-run) | Serving the map to agents (MCP) and people (the visualiser) | `server` |
+| [`ccc changes`](#ccc-changes) | What a branch changed, function by function, and which services it puts at risk | |
+| [`ccc insights`](#ccc-insights) | The full analysis as JSON, including which tests to run for the branch | |
+| [`ccc probe`](#ccc-probe) | A copy of the project that records which tests ran which functions | |
+| [`ccc deps`](#ccc-deps) | What a branch did to the dependency tree | |
+| [`ccc audit`](#ccc-audit) | Known vulnerabilities in your locked dependencies | |
+| [`ccc sast`](#ccc-sast) | Security risks in your own source | |
+| [`ccc prompts`](#ccc-prompts) | Which agent request produced each change | |
+| [`ccc pr-summary`](#ccc-pr-summary) | A pull request description built from those requests | `agents` |
+| [`ccc violations`](#ccc-violations) | Where agents broke ccc's rules, read from their transcripts | `agents` |
+| [`ccc replay`](#ccc-replay) | Recording and saving replays of agent sessions | `replay` |
+| [`ccc voice`](#ccc-voice) | The narration voice replays are read with | `replay` |
+| [`ccc login`](#ccc-login) | Signing in to runccc, for team-encrypted replays | `replay` |
+| [`ccc logout`](#ccc-logout) | Signing out of runccc | `replay` |
+| [`ccc whoami`](#ccc-whoami) | Who is signed in, and where this repository's replays are encrypted to | `replay` |
+| [`ccc scan`](#ccc-scan) | Writing the map to disk as markdown | |
+| [`ccc tokenize`](#ccc-tokenize) | Writing the map as a pre-encoded token stream | |
+
+A command that comes with a plugin not added here says which one to add.
 
 ## Options every command takes
 
@@ -49,7 +57,32 @@ Then tell your agent to use the `ccc` MCP tools. [Developers And Agents](Advance
 
 A `ccc:skip` comment removes code from the analysis. Placed directly above a function, or inside its body, it skips that function. Anywhere else at file level, including the top of the file, it skips the whole file.
 
+Every command maps the same files. They are the source files in a language ccc reads, with these exceptions:
+
+- Anything your `.gitignore` excludes is left out.
+- Dot-directories and `node_modules`, `venv`, `.venv` and `__pycache__` are left out.
+- Files over 2,000,000 bytes are left out.
+- Directories named `target`, `dist`, `build`, `out` or `vendor` are read for what git tracks, or would track, in them. A Go package called `build` or a vendored dependency checked into git is mapped. A `target/` your `.gitignore` excludes is not. Outside a git repository nothing says which of those files are source, so these directories are skipped by name.
+
+[`ccc scan`](#ccc-scan) lists every source file it passes over, and why: a build directory outside git, a file that is too large or isn't UTF-8, one withdrawn by `ccc:skip`, or one that didn't parse.
+
 Every command reuses parses from earlier runs. Each file's parse is stored under a hash of its language and its text, so a file that hasn't changed is read back instead of parsed. A copy, a rename or another checkout of the same file reuses the same entry. The parses live in your user cache directory (`~/.cache/ccc/parses` on Linux, `~/Library/Caches/ccc/parses` on macOS, `%LOCALAPPDATA%\ccc\cache\parses` on Windows), never in the project. Each build of `ccc` keeps its own, and only the four most recently used builds are kept. Set `CCC_CACHE_DIR` to put them somewhere else, for example a directory your CI caches between runs.
+
+## Plugins
+
+Everything a pipeline needs is in the `ccc` binary. What you use beside an agent comes as plugins:
+
+| Plugin | Adds | Needs |
+|---|---|---|
+| `server` | [`ccc run`](#ccc-run): the map served to agents over MCP and REST | |
+| `edit` | The `edit_*` MCP tools on `ccc run`, so ccc is the only writer in the project | `server` |
+| `vis` | The [architecture visualiser](Advanced.md#visualisation) and its edit timeline, at `/vis` on `ccc run` | `server` |
+| `agents` | [`ccc pr-summary`](#ccc-pr-summary), [`ccc violations`](#ccc-violations), and the `search` MCP tool on `ccc run` | |
+| `replay` | [`ccc replay`](#ccc-replay), [`ccc voice`](#ccc-voice), [`ccc login`](#ccc-login), [`ccc logout`](#ccc-logout), [`ccc whoami`](#ccc-whoami), and replays in the visualiser | `vis` |
+
+Each plugin is a program of its own, `ccc-<plugin>`, with its own version that moves when the plugin changes, not with ccc's. Every ccc release carries a build of each plugin at its latest version. [`ccc add`](#ccc-add) fetches them from the release that `ccc` came from, so each plugin speaks the same protocol as the `ccc` that runs it. Adding a plugin adds what it needs too, so `ccc add replay` also adds `vis` and `server`.
+
+Added plugins are kept in `CCC_PLUGIN_DIR` if it is set. Otherwise they go in `plugins` under ccc's data directory: `$CCC_DATA_DIR/plugins` if that is set, else `~/.local/share/ccc/plugins` on Linux (`$XDG_DATA_HOME/ccc/plugins` when set), `~/Library/Application Support/ccc/plugins` on macOS and `%LOCALAPPDATA%\ccc\plugins` on Windows. A `ccc-<plugin>` program in the same directory as `ccc` is found before an added one. A source build uses this: `cargo build --release` puts every plugin in `target/release` beside `ccc`. `ccc install` copies only `ccc`, so copy the `ccc-*` programs you want next to it, or add them.
 
 ---
 
@@ -66,32 +99,75 @@ ccc install [DIR] [--force]
 | `DIR` / `--dir DIR` | `~/.local/bin` | Directory to install into. Positional or as a flag, not both. |
 | `--force` | off | Overwrite a `ccc` already in that directory. |
 
-## ccc init
+## ccc add
 
-Sets up `.ccc/` from one parse of the project:
-
-- `.ccc/map.json`: a starter service map, for you to edit. An existing one is kept, never overwritten.
-- `.ccc/surface.json`: the endpoints this repository serves and calls. Other repositories read it through `externals` in their own map.
+Adds [plugins](#plugins) from a ccc release, and the plugins they need. By default it uses the release this `ccc` came from. Each file is checked against the size and sha256 that the release's `plugins.json` lists before it is kept, and a plugin already added at the release's version is left as it is.
 
 ```sh
-ccc init [PATH] [--name NAME] [--repo OWNER/REPO] [-o FILE]
+ccc add PLUGIN... [--release TAG] [--force]
 ```
 
 | Option | Default | What it does |
 |---|---|---|
-| `--name NAME` | the directory | The name other repositories know this one by. |
-| `--repo OWNER/REPO` | none | Recorded in the surface, for display in the repositories that read it. |
-| `-o`, `--out FILE` | `.ccc/surface.json` | Write the surface here instead. `-` prints it to stdout. |
+| `PLUGIN...` | | One or more plugin names: `server`, `edit`, `vis`, `agents`, `replay`. |
+| `--release TAG` | this ccc's release | Add from another release: a tag (`v2.1.0`) or `latest`. |
+| `--force` | off | Fetch it again even though that version is already added. |
+
+Set `CCC_PLUGINS_URL` to fetch from a mirror (`https://`) or a local build (`file://`) instead of GitHub. It must hold a `plugins.json` laid out like a release's.
+
+## ccc remove
+
+Takes plugins that `ccc add` added off this machine. It names any added plugin that needs one you removed, which stops working until you add it again. A plugin beside `ccc` is never removed. If one is there, it is still found and `remove` says so.
+
+```sh
+ccc remove PLUGIN...
+```
+
+## ccc plugins
+
+Lists the plugins found here, each with its version, where it was found (`beside ccc` or `added`), and the commands it adds. Then it lists the plugins not added yet.
+
+```sh
+ccc plugins [--available [--release TAG]] [--json]
+```
+
+| Option | Default | What it does |
+|---|---|---|
+| `--available` | off | Also read the release's `plugins.json`. It shows what the release carries and whether each plugin here matches the release's version. |
+| `--release TAG` | this ccc's release | The release `--available` reads: a tag or `latest`. Requires `--available`. |
+| `--json` | off | Print it as JSON: `dir`, `platform`, `found`, `missing` and (with `--available`) `available`. |
+
+## ccc init
+
+Works out a service map from the tree and writes it to `.ccc/map.json`, then prints one line per service. An existing map is kept, never overwritten. [Generating the map](ServiceMap.md#generating-the-map) explains the rules, and [the service map](ServiceMap.md) explains what to check and add afterwards.
+
+```sh
+ccc init [PATH] [--dry-run]
+```
+
+| Option | Default | What it does |
+|---|---|---|
+| `--dry-run` | off | Print every decision and the map they add up to, and write nothing. For each service it gives the patterns, the languages, the manifest it came from, its kind (`service`, `library`, `tool` or `tests`) and why. It also lists what it left out and the `relatives` it suggests. Runs whether or not a map exists, so you can compare a hand-edited map with what detection would write. |
 
 ## ccc run
+
+Comes with the `server` plugin: `ccc add server`.
 
 Builds the map in memory and serves it over HTTP to agents and people:
 
 - the MCP endpoint at `/mcp`
 - REST endpoints (`/find`, `/references`, `/dependencies`, ...)
-- the architecture visualiser at `/vis`
+- the architecture visualiser at `/vis`, with the `vis` plugin
 
-The map rescans itself as files change. `ccc run` never records or pushes [replays](Advanced.md#replays), and never installs a git hook: recording starts only after `ccc replay enable`. Also available as `ccc serve`.
+Each plugin added here gives `ccc run` more:
+
+- `edit` adds the `edit_*` MCP tools;
+- `agents` adds `search`, `violations` and `pr_summary`;
+- `replay` lets the visualiser play saved replays.
+
+The MCP instructions it gives agents describe only the tools it has. On startup it prints `visualiser: off` with the `ccc add` that would turn it on, and each missing route answers 404 naming the plugin to add.
+
+The map rescans itself as files change. `ccc run` never records or pushes [replays](Advanced.md#replays), and never installs a git hook: recording starts only after `ccc replay enable`.
 
 ```sh
 ccc run [PATH] [OPTIONS]
@@ -104,12 +180,10 @@ ccc run [PATH] [OPTIONS]
 | `--watch-interval SECS` | `2` | Seconds between checks for changed files. `0` turns watching off. |
 | `--no-watch` | off | Don't watch files; rescan only on `POST /refresh`. |
 | `--no-html` | off | Serve only the agent endpoints, with no visualiser. |
-| `--vis` | off | Open the [architecture visualiser](Advanced.md#visualisation) in your browser. Can't be combined with `--no-html`. |
-| `--auto` | off | Ask every agent that connects to annotate the cross-service calls it comes across: `ccc:serves` above a handler, `ccc:calls` beside a call. |
+| `--vis` | off | Open the [architecture visualiser](Advanced.md#visualisation) in your browser. Needs the `vis` plugin. Can't be combined with `--no-html`. |
 | `--search-mode none\|allow\|block` | `none` | What the `search` MCP tool may reach: `allow` only URLs matching a `--search-url`, `block` everything except them, `none` any https URL. |
 | `--search-url PATTERN` | none | A URL pattern (`https://docs.corp/**`) or host pattern (`*.corp.example`) the mode applies to. Repeatable. |
 | `--search-endpoint TEMPLATE` | none | A search page `search` sends queries to, with `{query}` where the words go (`https://wiki.corp/search?q={query}`). Repeatable. |
-| `--html`, `--deps` | | Accepted so old scripts keep working. They do nothing. |
 
 ## ccc changes
 
@@ -119,7 +193,7 @@ It:
 
 - diffs the branch against its base and maps each changed hunk to the function it falls in
 - for each changed function, lists the tests that call it directly, the fixtures a [recorded run](#observed-coverage) saw execute it, and the other services that call it
-- lists `services_to_test`: the changed services and every service that calls them, directly or through others, using `.ccc/map.json`, gRPC schemas and matched `ccc:calls`/`ccc:serves` comments
+- lists `services_to_test`: the changed services and every service that calls them, directly or through others, using `.ccc/map.json` and gRPC schemas
 - lists changed functions no test calls, calls it couldn't resolve, and changed files that belong to no service
 - always includes the dependency delta and newly added secrets
 
@@ -133,16 +207,42 @@ ccc changes [PATH] [OPTIONS]
 | `--service NAME=GLOB` | none | Define or extend a service inline, on top of `.ccc/map.json`. Repeatable. |
 | `--worktree` | off | Include uncommitted edits and untracked files. CI wants the committed view; a local run usually wants this. |
 | `--format json\|text` | `json` | Output format. |
-| `--fail-untested` | off | Exit non-zero when a changed function has no test that calls it directly. |
+| `--fail-untested` | off | Exit non-zero when a changed function is `untested`: no test calls it, or calls anything that calls it within 8 calls. |
 | `--fail-introduced` | off | Exit non-zero when the branch introduces a dependency advisory the base didn't have, or the delta couldn't be checked. |
 | `--prompts` | off | Name the agent request behind each change (see [`ccc prompts`](#ccc-prompts)). |
 | `--telemetry` | off | Print only what the branch did to the OpenTelemetry metrics the code defines. |
 | `--markdown` | off | Print the dependency delta as markdown for an agent. With `--telemetry`, print the telemetry changes instead. |
 | `--html FILE` | none | Also write a single-file HTML view of the report. |
 | `--from REPORT.json` | none | With `--html`: render the HTML from a saved JSON report instead of analysing. Needs no git. |
-| `--deps` | | Accepted so old scripts keep working. The dependency delta is always included. |
 
-`changes` lists only tests that call a changed function directly. For the tests a change reaches through the call graph, and a command to run them, use [`ccc insights`](#ccc-insights).
+Each changed function carries a `coverage` label, worked out on the same call graph [`ccc insights`](#ccc-insights) triggers tests from:
+
+| `coverage` | Meaning | Also set |
+|---|---|---|
+| `direct` | A test calls it. | `distance: 0`, `tested_by`, `tested_by_sites` |
+| `reachable` | No test calls it, but a test calls a function that calls it, at most 8 calls up. | `distance` (calls between it and the function a test calls), `reached_via` (those functions), `reached_by` (those tests) |
+| `untested` | Nothing within 8 calls up is called by a test. | |
+| `test` | It is test code. | |
+
+`tested` is true for every label but `untested`, and the `untested` list (and `counts.untested`) holds only `untested` functions. `counts.reachable` counts the `reachable` ones. `tested_by` still lists only tests that call the function directly. For a command that runs the tests a change reaches, use [`ccc insights`](#ccc-insights).
+
+A function's decorators and attributes (`@cache`, `#[test]`, `[Fact]`) are part of it, so adding or removing one changes the function it sits on. Its `lines` still start at the definition itself.
+
+The report also lists what the diff did outside the bodies of the functions still standing. For lines the branch took out, ccc reads the file as it was on the base, so a deletion counts against the function that held those lines and not the function next to the gap they left.
+
+| Field | What it lists |
+|---|---|
+| `deleted_functions` | Functions the base defined and the head no longer does, matched by name and owning type. `lines` are base lines, `owner` is the type a method belonged to, and `test: true` marks a deleted test. A deleted file lists every function it held. |
+| `changed_definitions` | Types, and constants that sit in no type or function, whose own lines changed: a field added to a struct, a constant's value. A change inside a method is that method's change, listed in `changed_functions`, not its class's. `removed: true` marks one the head no longer defines; its `lines` are base lines. |
+| `module_code` | Changed lines that belong to no definition: imports, module-level statements and configuration. Blank lines are left out. `removed: true` marks lines taken out with nothing put in their place; their `lines` are base lines. |
+
+`counts.deleted_functions`, `counts.changed_definitions` and `counts.module_code` count each list.
+
+The report's schema is `ccc-changes/2`. Version 1 had no `coverage` label, its `untested` included functions that tests reach through their callers, and it had none of the three lists above.
+
+Dotfiles and anything under a dot-directory (`.env`, `.github/`, `.ccc/`, `web/.eslintrc.js`) are never part of a change. They don't appear in the changed files, the dependency delta, the telemetry changes or `--prompts`. The one exception is secrets: the scan for newly added secrets, like the pre-push hook, still reads dotfiles, because `.env` is exactly where a credential gets added.
+
+Test code is never checked for tests. That covers test files by their language's convention (`*_test.go`, `test_*.py`, `conftest.py`, `tests.rs`, `*.spec.ts`, `ChargeTest.java`, a `tests/`, `e2e/` or `Billing.Tests/` directory), a Rust `mod tests`, and functions named the way a runner collects them (`TestCharge`, `test_charge`). A changed test is labelled `test`, reads as `tested` with an empty `tested_by`, and never appears in `untested`.
 
 ## ccc insights
 
@@ -155,6 +255,8 @@ Runs the whole analysis once and prints it as JSON. The output covers:
 - lints
 
 It is the same data `ccc run` serves at `/insights.json`.
+
+A changed test triggers no other test and is never a gap: it is what runs, not something a test covers. With observed coverage, a changed fixture is rerun itself and pulls in no others.
 
 ```sh
 ccc insights [PATH] [--base REF]
@@ -309,6 +411,8 @@ ccc prompts [PATH] [OPTIONS]
 
 ## ccc pr-summary
 
+Comes with the `agents` plugin: `ccc add agents`.
+
 Prints markdown for a pull request description. It uses the same attribution as `ccc prompts`, written as prose a reviewer can read from start to finish.
 
 ```sh
@@ -325,6 +429,8 @@ ccc pr-summary [PATH] [OPTIONS]
 | `--since DAYS` | all | Only requests from the last `DAYS` days. |
 
 ## ccc violations
+
+Comes with the `agents` plugin: `ccc add agents`.
 
 Reads the agents' transcripts for this project (Claude Code, subagents included) and reports every tool call that broke ccc's rules.
 
@@ -350,6 +456,8 @@ ccc violations [PATH] [OPTIONS]
 Copilot's chat log keeps no record of tool calls, so only Claude Code sessions are checked. A path or URL held in a shell variable can't be checked, and requests to this machine (ccc's own server) don't count as web access.
 
 ## ccc replay
+
+Comes with the `replay` plugin, as do `ccc voice`, `ccc login`, `ccc logout` and `ccc whoami`: `ccc add replay`.
 
 Manages replays: the story of what agents did on a branch, kept under `refs/ccc/replay/<branch>`. They sit beside your branches, never in them, so a merge can't carry one into the default branch. Recording is opt-in per repository. [Developers And Agents](Advanced.md#replays) covers how replays are kept private.
 
@@ -473,4 +581,4 @@ ccc tokenize [PATH] [--dir DIR] [--encoding NAME]
 
 ---
 
-Two commands are hidden from `--help`: `ccc check` is deprecated (regenerate a committed map with `ccc scan --dir` instead), and `ccc hook pre-push` is what the git hook runs, not something to call by hand.
+One command is hidden from `--help`: `ccc hook pre-push` is what the git hook runs, not something to call by hand. It comes with the `replay` plugin. Without it, the hook lets the push through and says to add it.

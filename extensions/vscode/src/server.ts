@@ -5,6 +5,7 @@ import * as vscode from 'vscode';
 import { CccBinaryError, resolveCccBinary } from './binary';
 import type { Cfg } from './config';
 import { describe, type Log } from './log';
+import { publishAgentRules } from './agentrules';
 import { publishedPort, publishMcpConfig } from './mcpconfig';
 
 export interface ServerAddress {
@@ -35,7 +36,7 @@ const STDERR_TAIL = 20;
 const PORT_WAIT_MS = 2000;
 const PORT_POLL_MS = 200;
 
-// owns one `ccc serve` child per folder - private to this window so a user's own server is undisturbed
+// owns one `ccc run` child per folder - private to this window so a user's own server is undisturbed
 export class ServerProcess implements vscode.Disposable {
   private readonly emitter = new vscode.EventEmitter<ServerState>();
   readonly onDidChangeState = this.emitter.event;
@@ -71,7 +72,12 @@ export class ServerProcess implements vscode.Disposable {
   }
 
   updateConfig(cfg: Cfg): void {
+    const rulesChanged = cfg.agentRules !== this.cfg.agentRules;
     this.cfg = cfg;
+    // the rules follow the setting at once, with no restart: turning it off hands the agents their tools back
+    if (rulesChanged && this.current.kind === 'running') {
+      void publishAgentRules(this.folder, cfg.agentRules, this.storage, this.log);
+    }
   }
 
   // idempotent - returns the existing address when already running
@@ -117,7 +123,6 @@ export class ServerProcess implements vscode.Disposable {
     const port = await this.stickyPort();
     const args = [
       this.folder.fsPath,
-      '--html',
       '--addr',
       this.cfg.server.address,
       '--port',
@@ -132,9 +137,9 @@ export class ServerProcess implements vscode.Disposable {
       ...this.cfg.search.endpoints.flatMap((e) => ['--search-endpoint', e]),
       ...this.cfg.server.extraArgs,
     ];
-    this.log.info(`[${this.label}] spawning: ${bin} serve ${args.join(' ')}`);
+    this.log.info(`[${this.label}] spawning: ${bin} run ${args.join(' ')}`);
 
-    const child = spawn(bin, ['serve', ...args], {
+    const child = spawn(bin, ['run', ...args], {
       cwd: this.folder.fsPath,
       stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true,
@@ -150,6 +155,8 @@ export class ServerProcess implements vscode.Disposable {
     // republished on every start, in case the port had to move
     // deliberately not awaited - a slow disk must not hold up a server that is already serving
     void publishMcpConfig(this.folder, address, this.log);
+    // and the rules that make this analyser the agents' only way to change code and reach the web
+    void publishAgentRules(this.folder, this.cfg.agentRules, this.storage, this.log);
     return address;
   }
 

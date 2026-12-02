@@ -1,4 +1,29 @@
 {
+    "services": {
+        "cli": ["src", "build.rs"],
+        "core": ["crates/core"],
+        "lang": ["crates/lang"],
+        "map": ["crates/map"],
+        "contracts": ["crates/contracts"],
+        "coverage": ["crates/coverage"],
+        "security": ["crates/security"],
+        "deps": ["crates/deps"],
+        "telemetry": ["crates/telemetry"],
+        "prompts": ["crates/prompts"],
+        "changes": ["crates/changes"],
+        "insights": ["crates/insights"],
+        "edit": ["plugins/edit"],
+        "agents": ["plugins/agents"],
+        "replay": ["plugins/replay"],
+        "vis": ["plugins/vis"],
+        "server": ["plugins/server"],
+        "probes": ["probes"],
+        "extension": ["extensions/vscode"]
+    },
+    "relatives": {
+        "coverage": ["probes"],
+        "extension": ["server"]
+    },
     "replays": {
         "encrypt": { "project": "prj_e5geythlcp4qjlr4tcrn" }
     }

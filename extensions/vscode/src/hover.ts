@@ -19,7 +19,7 @@ import type { FileStructure, Via } from './types';
 // commands a hover is allowed to invoke - see the note on isTrusted below
 const TRUSTED_COMMANDS = [
   'ccc.openLocation',
-  'ccc.openCrossing',
+  'ccc.openCallee',
   'ccc.showTests',
   'ccc.showCallers',
   'ccc.showReferences',
@@ -172,41 +172,13 @@ function evidenceNote(evidence: string | undefined, calls?: number): string {
 function outboundSection(refs: OutboundRef[], index: HintIndex): string {
   const noun = index.serviceMode === 'configured' ? 'service' : 'module';
   const names = [...new Set(refs.map((r) => r.toService))];
-  const remote = refs.find((r) => r.remote)?.remote;
-
-  // a call leaving the repository is a different fact from one crossing a directory
-  if (remote && !remote.answered) {
-    return [
-      `$(question) **nothing serves ${code(remote.key)}**`,
-      '',
-      'An author wrote this `ccc:calls`, but no `ccc:serves` anywhere answers the key.',
-      '',
-      '- check the key is spelled identically at both ends',
-      '- check the repository that serves it is listed under `externals` in `.ccc/map.json`',
-    ].join('\n');
-  }
-
-  const lines: string[] = remote
-    ? [
-        `$(arrow-up) **calls ${code(names[0] ?? '')} in another repository**`,
-        '',
-        `${escapeMd(remote.transport)} · ${code(remote.key)}` +
-          `${remote.repo ? ` · ${code(remote.repo)}` : ''}` +
-          `${remote.language ? ` · ${escapeMd(remote.language)}` : ''}`,
-        '',
-      ]
-    : [`$(arrow-right) **calls into ${noun} ${names.map((n) => code(n)).join(', ')}**`, ''];
+  const lines: string[] = [`$(arrow-right) **calls into ${noun} ${names.map((n) => code(n)).join(', ')}**`, ''];
 
   for (const ref of refs.slice(0, 12)) {
     const label = ref.kind === 'type' ? `${ref.symbol} (type)` : ref.symbol;
     const target =
       ref.targetFile && ref.targetLine !== undefined
-        ? // a peer checkout has no URI here unless checked out locally, so the command resolves it
-          ref.remote
-          ? `[${escapeMd(`${ref.targetFunction ?? ref.symbol} — ${ref.targetFile}:${ref.targetLine}`)}](command:ccc.openCrossing?${encodeURIComponent(
-              JSON.stringify([{ refs: [ref] }]),
-            )})`
-          : locationLink(`${ref.targetFile}:${ref.targetLine}`, ref.targetFile, ref.targetLine)
+        ? locationLink(`${ref.targetFile}:${ref.targetLine}`, ref.targetFile, ref.targetLine)
         : '_target location not resolved_';
     const evidence = ref.via ? ` _${VIA_PROSE[ref.via]}_` : '';
     lines.push(`- ${code(label)} → ${target}${evidence}`);

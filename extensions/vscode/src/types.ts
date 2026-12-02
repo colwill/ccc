@@ -43,6 +43,11 @@ export interface ChangedFunction {
   function: string;
   lines: [number, number];
   tested: boolean;
+  // ccc-changes/2: how a test reaches it - `reachable` is through its callers, `distance` calls up
+  coverage?: 'direct' | 'reachable' | 'untested' | 'test';
+  distance?: number;
+  reached_via?: string[];
+  reached_by?: TestedBySite[];
   tested_by: string[];
   tested_by_sites?: TestedBySite[];
   called_from: string[];
@@ -150,40 +155,8 @@ export interface ServiceSite {
   caller_file: string;
   caller_line: number;
   calls_on: { name: string; file: string; line: number; service: string | null }[];
-  // set on annotated crossings only
-  transport?: string;
-  // the far side is a peer repository, not a service in this repo
-  external?: boolean;
   target_function?: string | null;
   via?: string;
-}
-
-// a peer repository named in `.ccc/map.json` `externals`
-export interface ExternalRepo {
-  name: string;
-  repo: string | null;
-  language: string | null;
-  // how it was reached: "path ../billing" or "surface https://…"
-  source: string;
-  resolved: boolean;
-  error: string | null;
-  generated: string | null;
-  provides: number;
-  consumes: number;
-}
-
-// a `ccc:calls` joined to a `ccc:serves` - here or in another repository
-export interface Crossing {
-  key: string;
-  transport: string;
-  from: string;
-  to: string;
-  file: string;
-  line: number;
-  function: string;
-  external: boolean;
-  // null when nothing anywhere serves this key
-  remote: { function: string; file: string; line: number; service: string | null } | null;
 }
 
 export interface ServicesEdge {
@@ -205,9 +178,6 @@ export interface ServicesSection {
   services: { name: string; globs: string[]; files: number; funcs: number; paths: string[] }[];
   edges: ServicesEdge[];
   unassigned_files: string[];
-  externals?: ExternalRepo[];
-  external_names?: string[];
-  crossings?: Crossing[];
 }
 
 export interface TestRun {

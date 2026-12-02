@@ -1,0 +1,33 @@
+[package]
+name = "ccc-server"
+description = "ccc's server: the in-memory map served over MCP and REST, one instance per project"
+# a plugin's own version - it moves when the plugin changes, not with ccc's
+version = "1.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+ccc-core.workspace = true
+ccc-lang.workspace = true
+ccc-map.workspace = true
+ccc-coverage.workspace = true
+ccc-plugin.workspace = true
+clap.workspace = true
+ccc-contracts.workspace = true
+ccc-security.workspace = true
+ccc-deps.workspace = true
+ccc-prompts.workspace = true
+ccc-changes.workspace = true
+ccc-insights.workspace = true
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tiny_http.workspace = true
+
+[dev-dependencies]
+# the tests hold the plugins in process, as `ccc run` would reach their programs
+ccc-edit.workspace = true
+ccc-agents.workspace = true
+ccc-vis.workspace = true

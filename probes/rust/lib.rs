@@ -1,6 +1,3 @@
-//! ccc's rust probe - records which functions ran on behalf of which test fixture and how many times, as ccc-observed/1 lines
-//! off unless CCC_OBSERVED_DIR names a directory - `ccc probe rust` puts the calls into a copy of the crate and this crate beside it
-
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::future::Future;

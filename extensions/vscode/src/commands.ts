@@ -137,31 +137,18 @@ export function registerCommands(host: CommandHost): vscode.Disposable[] {
       }
     }),
 
-    // the far side may be in another checkout - open it when reachable, say where it lives when not
-    vscode.commands.registerCommand('ccc.openCrossing', async (arg: unknown) => {
+    // jump to the definition a call in another service reaches
+    vscode.commands.registerCommand('ccc.openCallee', async (arg: unknown) => {
       const refs = readOutbound(arg);
       const target = refs.find((r) => r.targetFile && r.targetLine !== undefined);
       if (!target?.targetFile || target.targetLine === undefined) {
-        void vscode.window.showInformationMessage('ccc: no handler location was recorded.');
-        return;
-      }
-      if (target.remote) {
-        await openRemote(host, target);
+        void vscode.window.showInformationMessage('ccc: no callee location was recorded.');
         return;
       }
       await vscode.commands.executeCommand('ccc.openLocation', {
         file: target.targetFile,
         line: target.targetLine,
       });
-    }),
-
-    vscode.commands.registerCommand('ccc.explainCrossing', async (arg: unknown) => {
-      const refs = readOutbound(arg);
-      const key = refs[0]?.remote?.key ?? refs[0]?.symbol ?? '';
-      await vscode.window.showWarningMessage(
-        `ccc: nothing serves "${key}". Check the key is spelled the same at both ends, ` +
-          'and that the repository serving it is listed under `externals` in .ccc/map.json.',
-      );
     }),
 
     vscode.commands.registerCommand('ccc.showCallers', async (arg: unknown) => {
@@ -178,19 +165,12 @@ export function registerCommands(host: CommandHost): vscode.Disposable[] {
               located.map((r) => ({
                 label: r.callerFn ?? r.fromService,
                 description: `${r.callerFile}:${r.callerLine}`,
-                detail: r.remote ? `${r.fromService} — another repository` : r.fromService,
+                detail: r.fromService,
                 value: r,
               })),
               { placeHolder: 'Caller' },
             ).then((p) => p?.value);
       if (!picked?.callerFile || picked.callerLine === undefined) return;
-      if (picked.remote) {
-        void vscode.window.showInformationMessage(
-          `ccc: ${picked.callerFn ?? 'the caller'} lives in ${picked.remote.repo ?? picked.fromService}, ` +
-            `at ${picked.callerFile}:${picked.callerLine} — another repository.`,
-        );
-        return;
-      }
       await vscode.commands.executeCommand('ccc.openLocation', {
         file: picked.callerFile,
         line: picked.callerLine,
@@ -249,26 +229,6 @@ export function registerCommands(host: CommandHost): vscode.Disposable[] {
         .update('baseRef', value, vscode.ConfigurationTarget.WorkspaceFolder);
     }),
   ];
-}
-
-// a peer's handler has no URI here unless it is checked out - try the local path first
-async function openRemote(host: CommandHost, ref: OutboundRef): Promise<void> {
-  const session = host.activeSession();
-  if (!session || !ref.targetFile || ref.targetLine === undefined) return;
-  const local = await session.locateExternal(ref.toService, ref.targetFile);
-  if (local) {
-    const doc = await vscode.workspace.openTextDocument(local);
-    const editor = await vscode.window.showTextDocument(doc, { preview: true });
-    const line = Math.max(0, Math.min(ref.targetLine - 1, doc.lineCount - 1));
-    editor.selection = new vscode.Selection(line, 0, line, 0);
-    editor.revealRange(doc.lineAt(line).range, vscode.TextEditorRevealType.InCenterIfOutsideViewport);
-    return;
-  }
-  const where = ref.remote?.repo ?? ref.toService;
-  void vscode.window.showInformationMessage(
-    `ccc: ${ref.targetFunction ?? ref.symbol} is in ${where} at ${ref.targetFile}:${ref.targetLine}. ` +
-      'That repository is not checked out here, so there is nothing to open.',
-  );
 }
 
 function readTests(arg: unknown): TestLink[] {

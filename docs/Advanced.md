@@ -1,11 +1,11 @@
 
 <p align="center" style="width:100%"><a href="https://github.com/colwill/ccc" target="_blank"><img src="../visual.png" alt="Code Change Capture Visualiser Example"></a></p>
 
-# Developers And Agents
+# Humans & Agents
 
-Ways to see and review what changed, beyond the command line:
+Preserve The Human Contract! Using a novel change review methodology to see what changed, how and why. Teams can check what an agent thought about collectively using:
 
-- [Visualisation](#visualisation): the change visualiser, and the player that replays agent work inside it
+- [Visualisation](#visualisation): the change visualiser, replays agent work, thinking and modifications inside it
 - [IDEs](#ides): the VS Code extension, and wiring agents to ccc
 - [Replays](#replays): keeping the story of a branch beside it, privately
 
@@ -16,14 +16,17 @@ Ways to see and review what changed, beyond the command line:
 `ccc run --vis` serves a 2D map of the project at `http://127.0.0.1:6767/vis` and opens it in your browser. The VS Code extension shows the same page in its panel. It follows the C4 model from the whole system down to the code, then goes one level further: the logic of a single function, drawn as a node graph.
 
 ```sh
+ccc add vis     # the visualiser is a plugin; it adds `server` too
 ccc run --vis
 ```
+
+Without the `vis` plugin, `ccc run` still serves agents, and `/vis` says to add it.
 
 ### Levels
 
 | Level | Boxes | Arrows |
 |---|---|---|
-| Context | the system; peer repositories from `externals` in `.ccc/map.json`; endpoints nothing in the map answers |  cross-calls, by transport |
+| Context | the system as a whole | none |
 | Containers | services from `.ccc/map.json`, or top-level directories without one | resolved and declared calls between services |
 | Components | the files in one container; other containers it touches sit outside the boundary | file-to-file calls |
 | Code | the functions in one file, each with an input pin and one output pin per function it calls | resolved calls; functions in other files as stand-ins |
@@ -63,7 +66,7 @@ A player along the foot of the page replays what agents did through ccc. Each as
 | `c` | Turn subtitles off or on. |
 | `m` | Turn the voice off or on. |
 
-The voice is a local model, downloaded once per machine (see [`ccc voice`](CLI.md#ccc-voice)). Every ccc server on a project shares its steps through `.ccc/timeline.jsonl`, which is kept out of git. So the visualiser shows an agent's work whichever server the agent talks to.
+Saved [replays](#replays) and the voice come with the `replay` plugin (`ccc add replay`). Without it, the player shows only the live timeline. The voice is a local model, downloaded once per machine (see [`ccc voice`](CLI.md#ccc-voice)). Every ccc server on a project shares its steps through `.ccc/timeline.jsonl`, which is kept out of git. So the visualiser shows an agent's work whichever server the agent talks to.
 
 ### The data behind it
 
@@ -81,7 +84,7 @@ curl -s 'localhost:6767/vis/flow?file=src/scan.rs&line=76'   # one function's lo
 
 ### VS Code
 
-[`extensions/vscode`](../extensions/vscode) puts ccc's analysis on the code it applies to. It runs its own `ccc` analyser in the background for each workspace folder and reads it over loopback HTTP, so nothing leaves your machine and nothing needs configuring to start. When no `ccc` binary is found, it downloads the release for your platform.
+[`extensions/vscode`](../extensions/vscode) puts ccc's analysis on the code it applies to. It runs its own `ccc` analyser in the background for each workspace folder and reads it over loopback HTTP, so nothing leaves your machine and nothing needs configuring to start. When no `ccc` binary is found, it downloads the release for your platform. It then adds the [plugins](CLI.md#plugins) it runs on with `ccc add`: `server`, `edit`, `vis` and `agents`. With `ccc.autoInstall` off, it offers instead. Turning on session recording offers the `replay` plugin the first time.
 
 **Install.** `cargo build --release` packages the extension next to the binary:
 
@@ -120,7 +123,7 @@ The extension's own page, [`extensions/vscode/README.md`](../extensions/vscode/R
 
 | Group | Settings |
 |---|---|
-| Analyser | `ccc.binaryPath` (your own `ccc`), `ccc.autoInstall` (`false` stops the download), `ccc.server.autoStart`, `ccc.server.address`, `ccc.server.port` (`0` picks a free port; a fixed one collides across windows), `ccc.server.watchIntervalSec` (`0` lets the extension drive rescans), `ccc.server.startupTimeoutMs`, `ccc.server.extraArgs` (extra `ccc run` options, for example `--auto`), `ccc.server.ignoreSkip` (the same as `--ignore-skip`) |
+| Analyser | `ccc.binaryPath` (your own `ccc`), `ccc.autoInstall` (`false` stops the download), `ccc.server.autoStart`, `ccc.server.address`, `ccc.server.port` (`0` picks a free port; a fixed one collides across windows), `ccc.server.watchIntervalSec` (`0` lets the extension drive rescans), `ccc.server.startupTimeoutMs`, `ccc.server.extraArgs` (extra `ccc run` options, for example `--search-mode allow`), `ccc.server.ignoreSkip` (the same as `--ignore-skip`) |
 | Hints | `ccc.enable`, `ccc.baseRef`, `ccc.hints.codeLens`, a toggle per kind (`ccc.hints.testTriggers`, `untested`, `outbound`, `inbound`, `hotPaths`), `ccc.hints.includeTestFiles`, `ccc.hints.crossServiceMode` (`auto`, `always`, `off`), `ccc.hints.minEvidence` (`evidence`, `any`), `ccc.untested.showUncoveredTargets`, `ccc.untested.minPriority` |
 | Complexity | `ccc.complexity.enabled`, `ccc.complexity.minScore` |
 | Decorations | `ccc.decorations.style` (`badge+gutter`, `badge`, `gutter`), `badgeMaxLength`, `dimWhenDirty`, `overviewRuler` |
@@ -145,6 +148,7 @@ The extension's own page, [`extensions/vscode/README.md`](../extensions/vscode/R
 - **No hints in one file:** either nothing in it changed against the base ref, or it isn't in the map (ignored by git, or in a language ccc doesn't parse). The status bar tooltip says which. To widen the diff, point `ccc.baseRef` at an older ref or turn on `ccc.untested.showUncoveredTargets`.
 - **Everything looks like a cross-service call:** the project has no `.ccc/map.json`, so add a `services` block.
 - **"could not find the ccc binary":** the download failed, or `ccc.autoInstall` is off. **Retry Install** tries again; otherwise build `ccc` and set `ccc.binaryPath`.
+- **"the plugins the extension runs on ... are not added here":** `ccc.autoInstall` is off, or the release couldn't be reached. **Add Plugins** runs `ccc add` for them, or run it yourself. A `ccc` you built keeps its plugins beside it in `target/release`.
 - **The analyser keeps restarting:** it backs off and gives up after five failures in five minutes. **ccc: Show Log** has the last 20 lines of each crash.
 
 **Working on the extension:**
@@ -163,9 +167,10 @@ npm run package   # -> ../../dist/ccc-codecache.vsix
 
 The extension's analyser runs on a free port so windows never clash. Each time it starts, it writes that port to `.mcp.json` (Claude Code) and `.vscode/mcp.json` (Copilot), so both find the server without being told. Both files are generated; keep them out of git. An agent session that was open when the analyser restarted still has the old port, so reload it.
 
-Without the extension, register a `ccc run` yourself:
+Without the extension, add the plugins and register a `ccc run` yourself:
 
 ```sh
+ccc add server edit agents   # ccc run, its edit tools, and search/violations/pr_summary
 claude mcp add --transport http ccc http://127.0.0.1:6767/mcp
 copilot mcp add --transport http ccc http://127.0.0.1:6767/mcp
 ```
@@ -187,6 +192,18 @@ This repo has a Code Change Capture (ccc) map, served over MCP. Use it as the en
 
 With that in place, the agent's answers come from ccc's map, and every change goes back through ccc. That keeps each change inside the project, previewed before it is written, and revertible.
 
+## Extra Controls for Engineers
+
+Because the static analyser provides an overwhelming amount of data; I've added support for MCP. With this, agents work differently. 
+
+- **Controls** - All read and write operations happen in-memory before committing to disk
+- **Controls** - All source changes are atomic and revertable in a single call
+- **Controls** - All operations can be replayed for PR or code-review sessions at any time
+- **Controls** - Replays can be encrypted to a [runccc team](https://teams.runccc.dev)'s key, so only the team can open them. Encryption is opt-in: set `replays.encrypt` in `.ccc/map.json` ([Team-encrypted replays](#team-encrypted-replays)). Without it, replays are stored unencrypted
+- **Info Sec** - Search can be restricted to allow/block list
+- **Info Sec** - The VS Code extension writes Claude Code deny rules to `.claude/settings.local.json`: `Bash`, `WebFetch`, `WebSearch`, and `Edit` for the project folder. An agent's code changes and web access then go through ccc's tools. The rules apply only to Claude Code, and the `ccc.agentRules` setting turns them off
+- **Audit** - Violations reported for human review
+
 ---
 
 ## Replays
@@ -197,7 +214,10 @@ ccc can keep the story of a branch as a **replay** beside it, under `refs/ccc/re
 
 Recording is opt-in, per repository: nothing is recorded or pushed until someone turns it on. Neither `ccc run` nor the VS Code extension asks, records or pushes anything by itself. Turn it on with `ccc replay enable`, or **ccc: Session Recording…** in VS Code. The answer is kept in `git config ccc.replay`, so both agree.
 
+Replays are the `replay` plugin, which brings `vis` and `server` with it:
+
 ```sh
+ccc add replay        # once per machine
 ccc replay enable     # record this repository's agent sessions
 ccc replay disable    # stop; replays already saved stay where they are
 ccc replay status     # whether recording is on, and who can read the remote

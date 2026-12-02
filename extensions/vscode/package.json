@@ -2,7 +2,7 @@
   "name": "run-ccc",
   "displayName": "Code Change Capture (ccc)",
   "description": "See what every change touches, watch agents edit on a live map of your code, and replay how a branch was built.",
-  "version": "1.8.0",
+  "version": "2.0.0",
   "publisher": "colwill",
   "license": "MIT",
   "icon": "media/ccc.png",
@@ -167,13 +167,8 @@
         "category": "ccc"
       },
       {
-        "command": "ccc.openCrossing",
-        "title": "Open Boundary Handler",
-        "category": "ccc"
-      },
-      {
-        "command": "ccc.explainCrossing",
-        "title": "Explain Unanswered Key",
+        "command": "ccc.openCallee",
+        "title": "Open Callee",
         "category": "ccc"
       },
       {
@@ -234,11 +229,7 @@
           "when": "false"
         },
         {
-          "command": "ccc.explainCrossing",
-          "when": "false"
-        },
-        {
-          "command": "ccc.openCrossing",
+          "command": "ccc.openCallee",
           "when": "false"
         },
         {
@@ -351,12 +342,17 @@
           "type": "boolean",
           "default": true,
           "scope": "machine",
-          "markdownDescription": "When no `ccc` binary is found, download the matching release from GitHub into this extension's storage. This runs when the extension activates, so the analyser is ready before the first file is opened, and again after an update if the installed copy is older than the extension. Nothing on your PATH is modified. Turn off to require an install you manage yourself."
+          "markdownDescription": "When no `ccc` binary is found, download the matching release from GitHub into this extension's storage. This runs when the extension activates, so the analyser is ready before the first file is opened, and again after an update if the installed copy is older than the extension. Nothing on your PATH is modified. It also adds the ccc plugins the extension runs on (`server`, `edit`, `vis`, `agents`) with `ccc add`, into ccc's own plugin directory. Turn off to require an install you manage yourself; missing plugins are then offered rather than added."
         },
         "ccc.baseRef": {
           "type": "string",
           "default": "",
           "markdownDescription": "Git ref to diff against. Empty lets the server pick the first of `origin/main`, `main`, `origin/master`, `master`."
+        },
+        "ccc.agentRules": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Make ccc's tools the only way a Claude Code agent changes code or reaches the web in this folder. On each analyser start the extension adds deny rules to `.claude/settings.local.json`, beside `.mcp.json`: `Bash`, `WebFetch`, `WebSearch`, and `Edit` for everything under the folder, which covers Edit, Write and NotebookEdit. Turning this off removes the rules the extension added and leaves rules you wrote yourself. A settings file that isn't valid JSON is left untouched."
         },
         "ccc.server.autoStart": {
           "type": "boolean",
@@ -390,7 +386,7 @@
             "type": "string"
           },
           "default": [],
-          "description": "Extra arguments appended to the `ccc serve` command line."
+          "description": "Extra arguments appended to the `ccc run` command line."
         },
         "ccc.server.ignoreSkip": {
           "type": "boolean",

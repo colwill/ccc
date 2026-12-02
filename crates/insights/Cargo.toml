@@ -1,0 +1,18 @@
+[package]
+name = "ccc-insights"
+description = "ccc's structural insights: hot paths, complexity, services and test gaps derived from the map"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+ccc-core.workspace = true
+ccc-lang.workspace = true
+ccc-map.workspace = true
+ccc-contracts.workspace = true
+ccc-coverage.workspace = true
+ccc-changes.workspace = true
+anyhow.workspace = true
+serde_json.workspace = true

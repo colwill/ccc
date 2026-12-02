@@ -1,0 +1,13 @@
+[package]
+name = "ccc-core"
+description = "ccc's shared plumbing: .ccc/map.json, git and diffs, paths, the machine it runs on, parallel work and url fetches"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true

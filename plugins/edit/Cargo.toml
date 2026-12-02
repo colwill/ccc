@@ -1,0 +1,20 @@
+[package]
+name = "ccc-edit"
+description = "ccc's write half: edits staged against a handle, previewed as a diff, written all or nothing, revertible"
+# a plugin's own version - it moves when the plugin changes, not with ccc's
+version = "1.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+ccc-core.workspace = true
+ccc-lang.workspace = true
+ccc-map.workspace = true
+ccc-prompts.workspace = true
+ccc-plugin.workspace = true
+anyhow.workspace = true
+chrono.workspace = true
+serde_json.workspace = true
+tree-sitter.workspace = true

@@ -1,0 +1,27 @@
+[package]
+name = "ccc-replay"
+description = "ccc's replays: a branch's agent timeline kept beside the repository, sealed through runccc, narrated by a local voice"
+# a plugin's own version - it moves when the plugin changes, not with ccc's
+version = "1.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+ccc-core.workspace = true
+ccc-prompts.workspace = true
+ccc-security.workspace = true
+ccc-plugin.workspace = true
+age.workspace = true
+age-core.workspace = true
+anyhow.workspace = true
+base64.workspace = true
+clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+
+[dev-dependencies]
+# stands in for the key service in runccc's tests
+tiny_http.workspace = true

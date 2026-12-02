@@ -38,7 +38,7 @@ Play back how a change was made: what you asked, what the agent read, and every 
 
 ## Get started
 
-1. Install the extension. It uses the `ccc` on your machine, or downloads the right release if there isn't one.
+1. Install the extension. It uses the `ccc` on your machine, or downloads the right release if there isn't one. Then it adds the ccc plugins it runs on (`server`, `edit`, `vis`, `agents`) with `ccc add`. Recording adds `replay` the first time you turn it on.
 2. Open a folder that's a git repository and change some code.
 3. Save. Hints appear on the functions you changed.
 
@@ -63,7 +63,8 @@ For hints about services and other repositories, describe your services in `.ccc
 - `ccc.hints.*`: turn each kind of hint on or off. `ccc.hints.codeLens: false` with `ccc.decorations.style: badge+gutter` shows end-of-line badges instead of lenses.
 - `ccc.complexity.enabled` and `ccc.complexity.minScore`: the complexity numbers, and the lowest one worth showing.
 - `ccc.search.mode`, `ccc.search.urls` and `ccc.search.endpoints`: what the analyser's `search` tool may reach on the web. For example, only your company's docs and portals.
-- `ccc.binaryPath` and `ccc.autoInstall`: use your own `ccc`, or stop the extension downloading one.
+- `ccc.agentRules`: on by default. The extension adds Claude Code deny rules to `.claude/settings.local.json`: `Bash`, `WebFetch`, `WebSearch`, and `Edit` for the folder. An agent then changes code and reaches the web only through ccc's tools. Turning the setting off removes the rules the extension added, and leaves any you wrote yourself.
+- `ccc.binaryPath` and `ccc.autoInstall`: use your own `ccc`, or stop the extension downloading one and adding its plugins (it offers them instead).
 - `ccc.server.*`: how the analyser runs. `ccc.server.extraArgs` passes extra `ccc run` options.
 
 How the hints are worked out, every setting in detail, and troubleshooting are in the [Developers And Agents guide](../../docs/Advanced.md#ides).

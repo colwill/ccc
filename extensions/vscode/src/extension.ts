@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { bootstrapCccBinary, CccBinaryError } from './binary';
+import { addPlugins, bootstrapCccBinary, CccBinaryError, missingPlugins, WANTED_PLUGINS } from './binary';
 import { CccCodeLensProvider } from './codelens';
 import { type CommandHost, registerCommands } from './commands';
 import { type Cfg, needsDecorationReload, readConfig } from './config';
@@ -226,6 +226,7 @@ class Extension implements CommandHost {
       this.log.info(
         `analyser binary ready: ${resolved.path} (${resolved.version ?? 'unknown version'}, ${resolved.source})`,
       );
+      await this.ensurePlugins(resolved.path);
     } catch (err) {
       this.binaryReady = false;
       this.log.error('no usable ccc binary', err);
@@ -233,6 +234,30 @@ class Extension implements CommandHost {
         binaryMessage(err) ?? 'ccc: the analyser binary could not be installed. See the log for details.',
       );
     }
+  }
+
+  // The plugins the extension runs on, added from the release the binary came
+  // from when `ccc.autoInstall` allows, else offered. Without `server` no
+  // analyser starts, so the folders that failed for want of it start again once
+  // it is added; the rest are found by a running analyser as they arrive.
+  private async ensurePlugins(bin: string): Promise<void> {
+    const missing = await missingPlugins(bin, WANTED_PLUGINS);
+    if (missing.length === 0) return;
+    this.log.info(`ccc plugins not added here: ${missing.join(', ')}`);
+    if (this.cfg.autoInstall && (await addPlugins(bin, missing, this.log))) return;
+    const why = this.cfg.autoInstall ? 'could not be added' : 'are not added here (`ccc.autoInstall` is off)';
+    void vscode.window
+      .showWarningMessage(
+        `ccc: the plugins the extension runs on (${missing.join(', ')}) ${why}. \`ccc add ${missing.join(' ')}\` adds them.`,
+        'Add Plugins',
+        'Show Log',
+      )
+      .then(async (choice) => {
+        if (choice === 'Add Plugins') {
+          if (await addPlugins(bin, missing, this.log)) await this.retryStart();
+          else this.log.show();
+        } else if (choice === 'Show Log') this.log.show();
+      });
   }
 
   // a missing binary is one problem for the whole window, so it is reported once,
