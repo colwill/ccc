@@ -1147,6 +1147,65 @@ fn a_recorded_run_selects_the_fixtures_that_executed_the_change() {
     drop(dir);
 }
 
+// A record of a test the map holds is that test, however it wrote the path and whether it named the language:
+// one row, one command. A test this repository does not hold still counts, and has no command here.
+#[test]
+fn a_recorded_test_is_the_one_the_source_shows_and_one_held_elsewhere_has_no_command() {
+    let (dir, _) = map(
+        "observed-held",
+        &[
+            ("pyproject.toml", "[tool.pytest.ini_options]\n"),
+            ("billing.py", "def charge(n):\n    return n + 1\n"),
+            ("tests/test_billing.py", "from billing import charge\n\n\ndef test_charge():\n    assert charge(1) == 2\n"),
+        ],
+    );
+    let d = dir.path();
+    std::fs::create_dir_all(d.join(".ccc/observed")).unwrap();
+    let record = |fixture: &str| {
+        format!(r#"{{"schema":"ccc-observed/1","fixture":{fixture},"files":[{{"path":"billing.py","functions":[{{"name":"charge"}}]}}]}}"#)
+    };
+    let records = [
+        // a CI checkout's absolute path, and no language
+        record(r#"{"name":"test_charge","kind":"unit","file":"/builds/acme/svc/tests/test_billing.py"}"#),
+        // another repository's test, and one recorded without its file
+        record(r#"{"name":"test_refund","kind":"contract","file":"payments/tests/test_refund.py","language":"python"}"#),
+        record(r#"{"name":"test_smoke","kind":"smoke","language":"python"}"#),
+    ];
+    std::fs::write(d.join(".ccc/observed/run.jsonl"), records.join("\n")).unwrap();
+    base_and_branch(d);
+    std::fs::write(d.join("billing.py"), "def charge(n):\n    return n + 2\n").unwrap();
+
+    let v = insights_of(d);
+    let t = &v["test_triggers"];
+    let run: Vec<(&str, &str, &str)> = t["run"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| (r["test"].as_str().unwrap(), r["file"].as_str().unwrap(), r["evidence"].as_str().unwrap()))
+        .collect();
+    // the record and the import are one test, the stronger evidence leading
+    assert_eq!(
+        run,
+        [
+            ("test_smoke", "", "observed"),
+            ("test_refund", "payments/tests/test_refund.py", "observed"),
+            ("test_charge", "tests/test_billing.py", "observed"),
+        ]
+    );
+    for commands in [&t["commands"], &t["observed"]["safe"]["commands"]] {
+        let commands = commands.as_array().unwrap();
+        assert_eq!(commands.len(), 3, "{commands:?}");
+        assert_eq!(commands[0]["command"], "pytest tests/test_billing.py::test_charge");
+        assert_eq!((&commands[1]["command"], &commands[2]["command"]), (&Value::Null, &Value::Null));
+        assert!(commands[1]["reason"].as_str().unwrap().contains("without its file"), "{}", commands[1]);
+        assert!(commands[2]["reason"].as_str().unwrap().contains("payments/tests/test_refund.py"), "{}", commands[2]);
+    }
+    // and the change report names it once
+    let charge = v["changes"]["changed_functions"].as_array().unwrap().iter().find(|f| f["function"] == "charge").unwrap();
+    assert_eq!(charge["tested_by"], json!(["test_smoke", "test_refund", "test_charge"]), "{charge}");
+    drop(dir);
+}
+
 // `main` holds what is on disk, and `work` branches off it
 fn base_and_branch(d: &std::path::Path) {
     run_git(d, &["init", "-q", "-b", "main"]);

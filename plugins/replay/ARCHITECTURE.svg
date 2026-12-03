@@ -1,0 +1,298 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="1852" viewBox="0 0 1200 1852" role="img" aria-labelledby="t d"><title id="t">ccc-replay architecture</title><desc id="d">Keeps each branch's agent timeline in git refs beside it, sealed via runccc, with a local narration voice.</desc><rect x="0" y="0" width="1200" height="1852" class="c3c"/><rect x="1" y="1" width="1198" height="1850" rx="20" class="c3d"/>
+<style>@import url('https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,800;0,900;1,800;1,900&amp;display=swap');text{font-family:ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji'}.M{font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace}.D{font-family:Montserrat, ui-sans-serif, system-ui, sans-serif}.c0{fill:#E0ECEB}.c1{font-size:11px;font-weight:600;fill:#36726F}.c2{font-size:13px;font-weight:500;fill:#737373}.c3{fill:#254346}.c4{font-size:32px;font-weight:800;fill:#0A0A0A}.c5{font-size:12.5px;font-weight:500;fill:#737373;text-anchor:end}.c6{font-size:16px;font-weight:400;fill:#525252}.c7{font-size:12px;font-weight:600;fill:#737373;letter-spacing:0.4px}.c8{fill:#FFFFFF;stroke:#E5E5E5;stroke-width:1}.c9{font-size:12px;font-weight:500;fill:#404040}.ca{fill:none;stroke:#A3A3A3;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:4 4}.cb{fill:#A3A3A3}.cc{font-size:11px;font-weight:500;fill:#737373}.cd{fill:#F0F6F5}.ce{fill:#36726F}.cf{font-size:12.5px;font-weight:700;fill:#FFFFFF;text-anchor:middle}.c10{font-size:12px;font-weight:800;fill:#254346;font-style:italic}.c11{fill:#F1F2F7}.c12{fill:#52577A}.c13{font-size:12px;font-weight:800;fill:#292B3D;font-style:italic}.c14{fill:#F7F2F5}.c15{fill:#72435E}.c16{font-size:12px;font-weight:800;fill:#432C3D;font-style:italic}.c17{fill:#F5F5F5}.c18{fill:#525252}.c19{font-size:12px;font-weight:800;fill:#262626;font-style:italic}.c1a{fill:none;stroke:#36726F;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;opacity:0.9}.c1b{fill:#FFFFFF;stroke:#36726F;stroke-width:1.6}.c1c{fill:#FFFFFF;stroke:#36726F;stroke-width:1.2}.c1d{font-size:11px;font-weight:600;fill:#404040;text-anchor:middle}.c1e{fill:none;stroke:#52577A;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;opacity:0.9}.c1f{fill:#FFFFFF;stroke:#52577A;stroke-width:1.6}.c20{fill:#FFFFFF;stroke:#52577A;stroke-width:1.2}.c21{fill:none;stroke:#72435E;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;opacity:0.9}.c22{fill:#FFFFFF;stroke:#72435E;stroke-width:1.6}.c23{fill:#FFFFFF;stroke:#72435E;stroke-width:1.2}.c24{fill:#000000;opacity:0.05}.c25{font-size:15px;font-weight:600;fill:#0A0A0A}.c26{font-size:11px;font-weight:500;fill:#A3A3A3}.c27{font-size:12.5px;font-weight:400;fill:#525252}.c28{font-size:11px;font-weight:500;fill:#36726F}.c29{fill:#E0E2EC}.c2a{font-size:11px;font-weight:500;fill:#52577A}.c2b{fill:#ECE3E8}.c2c{font-size:11px;font-weight:500;fill:#72435E}.c2d{font-size:11px;font-weight:500;fill:#525252}.c2e{font-size:12px;font-weight:500;fill:#36726F}.c2f{fill:#F5F5F5;stroke:#E5E5E5;stroke-width:1}.c30{font-size:12px;font-weight:500;fill:#525252}.c31{font-size:16px;font-weight:800;fill:#0A0A0A}.c32{font-size:12.5px;font-weight:400;fill:#737373}.c33{font-size:10px;font-weight:700;fill:#525252;text-anchor:middle;letter-spacing:0.6px}.c34{font-size:12.5px;font-weight:600;fill:#0A0A0A}.c35{font-size:12px;font-weight:400;fill:#737373}.c36{font-size:10px;font-weight:700;fill:#262626;text-anchor:middle;letter-spacing:0.6px}.c37{font-size:10px;font-weight:700;fill:#432C3D;text-anchor:middle;letter-spacing:0.6px}.c38{font-size:10px;font-weight:700;fill:#52577A;text-anchor:middle;letter-spacing:0.6px}.c39{font-size:10px;font-weight:700;fill:#72435E;text-anchor:middle;letter-spacing:0.6px}.c3a{fill:none;stroke:#36726F;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.c3b{font-size:12px;font-weight:400;fill:#A3A3A3;text-anchor:end}.c3c{fill:#FAFAFA}.c3d{fill:none;stroke:#E5E5E5;stroke-width:1}</style>
+<rect x="40" y="40" width="68" height="22" rx="11" class="c0"/><text x="51" y="55" class="c1">PLUGIN</text>
+<text x="120" y="56" class="c2 M">plugins/replay/</text>
+<a xlink:href="https://runccc.dev"><title>RUN CCC</title><rect x="976" y="36" width="184" height="52" rx="12" class="c3"/><image x="993" y="45" width="150" height="33.5" xlink:href="data:image/png;base64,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"/></a>
+<text x="40" y="100" class="c4 D">ccc-replay</text>
+<text x="1160" y="110" class="c5">10 modules · 4 layers · 10 flows</text>
+<text x="40" y="136" class="c6">Keeps each branch's agent timeline in git refs beside it, sealed via runccc, with a local narration voice.</text>
+<text x="40" y="166" class="c7">USED BY</text>
+<rect x="114" y="149" width="322" height="26" rx="13" class="c8"/><text x="125" y="166" class="c9 M">plugins/server (/vis/replays, /vis/voice)</text>
+<rect x="444" y="149" width="249" height="26" rx="13" class="c8"/><text x="455" y="166" class="c9 M">src (ccc replay, voice, login…)</text>
+<rect x="701" y="149" width="256" height="26" rx="13" class="c8"/><text x="712" y="166" class="c9 M">extensions/vscode (recording.ts)</text>
+<rect x="965" y="149" width="146" height="26" rx="13" class="c8"/><text x="976" y="166" class="c9 M">git pre-push hook</text>
+<rect x="114" y="183" width="117" height="26" rx="13" class="c8"/><text x="125" y="200" class="c9 M">the /vis page</text>
+<path d="M600 219V241" class="ca"/>
+<polygon points="600,247 595.8,241 604.2,241" class="cb"/>
+<text x="610" y="238" class="cc">calls into</text>
+<rect x="40" y="249" width="1120" height="1159" rx="12" class="c8"/>
+<rect x="50" y="271" width="1100" height="235" rx="10" class="cd"/>
+<rect x="50" y="285" width="4" height="207" rx="2" class="ce"/>
+<circle cx="80" cy="301" r="12" class="ce"/>
+<text x="80" y="306" class="cf">1</text>
+<text x="68" y="333" class="c10 D">ENTRY &amp; HOST</text>
+<text x="68" y="350" class="c10 D">LINK</text>
+<rect x="50" y="570" width="1100" height="235" rx="10" class="c11"/>
+<rect x="50" y="584" width="4" height="207" rx="2" class="c12"/>
+<circle cx="80" cy="600" r="12" class="c12"/>
+<text x="80" y="604" class="cf">2</text>
+<text x="68" y="632" class="c13 D">RECORD &amp; PUSH</text>
+<rect x="50" y="869" width="1100" height="235" rx="10" class="c14"/>
+<rect x="50" y="883" width="4" height="207" rx="2" class="c15"/>
+<circle cx="80" cy="899" r="12" class="c15"/>
+<text x="80" y="904" class="cf">3</text>
+<text x="68" y="931" class="c16 D">READ BACK &amp;</text>
+<text x="68" y="948" class="c16 D">GIT REFS</text>
+<rect x="50" y="1168" width="1100" height="218" rx="10" class="c17"/>
+<rect x="50" y="1182" width="4" height="190" rx="2" class="c18"/>
+<circle cx="80" cy="1198" r="12" class="c18"/>
+<text x="80" y="1202" class="cf">4</text>
+<text x="68" y="1230" class="c19 D">KEYS &amp; VOICE</text>
+<path d="M772 490L772 503Q772 512 762 512L680 512Q671 512 671 521L671 802Q671 811 662 811L572 811Q564 811 564 820L564 877" class="c1a"/>
+<polygon points="563.5,884 558.6,877 568.4,877" class="ce"/>
+<circle cx="772" cy="490" r="3" class="c1b"/>
+<path d="M802 490L802 503Q802 512 810 512L885 512Q894 512 894 521L894 1101Q894 1110 885 1110L796 1110Q786 1110 786 1119L786 1176" class="c1a"/>
+<polygon points="786.5,1183 781.6,1176 791.4,1176" class="ce"/>
+<circle cx="802" cy="490" r="3" class="c1b"/>
+<path d="M564 490L564 557Q564 564 564 571L564 578" class="c1a"/>
+<polygon points="563.5,585 558.6,578 568.4,578" class="ce"/>
+<circle cx="564" cy="490" r="3" class="c1b"/>
+<path d="M534 490L534 503Q534 512 524 512L350 512Q340 512 340 521L340 578" class="c1a"/>
+<polygon points="340.5,585 335.6,578 345.4,578" class="ce"/>
+<circle cx="534" cy="490" r="3" class="c1b"/>
+<path d="M594 490L594 529Q594 538 584 538L465 538Q456 538 456 547L456 1127Q456 1136 465 1136L524 1136Q534 1136 534 1145L534 1176" class="c1a"/>
+<polygon points="533.5,1183 528.6,1176 538.4,1176" class="ce"/>
+<circle cx="594" cy="490" r="3" class="c1b"/>
+<path d="M340 789L340 802Q340 811 350 811L512 811Q518 811 518 804L518 797" class="c1e"/>
+<polygon points="518.5,790 513.6,797 523.4,797" class="c12"/>
+<circle cx="340" cy="789" r="3" class="c1f"/>
+<path d="M578 789L578 828Q578 837 588 837L778 837Q786 837 786 828L786 797" class="c1e"/>
+<polygon points="786.5,790 781.6,797 791.4,797" class="c12"/>
+<circle cx="578" cy="789" r="3" class="c1f"/>
+<path d="M548 789L548 828Q548 837 540 837L364 837Q355 837 355 846L355 1101Q355 1110 364 1110L554 1110Q564 1110 564 1119L564 1176" class="c1e"/>
+<polygon points="563.5,1183 558.6,1176 568.4,1176" class="c12"/>
+<circle cx="548" cy="789" r="3" class="c1f"/>
+<path d="M608 789L608 854Q608 863 618 863L1000 863Q1010 863 1010 854L1010 797" class="c1e"/>
+<polygon points="1009.5,790 1004.6,797 1014.4,797" class="c12"/>
+<circle cx="608" cy="789" r="3" class="c1f"/>
+<path d="M564 1088L564 1153Q564 1162 572 1162L586 1162Q594 1162 594 1169L594 1176" class="c21"/>
+<polygon points="593.5,1183 588.6,1176 598.4,1176" class="c15"/>
+<circle cx="564" cy="1088" r="3" class="c22"/>
+<rect x="465" y="289" width="197" height="203" rx="12" class="c24"/>
+<rect x="465" y="287" width="197" height="203" rx="12" class="c8"/>
+<path d="M467.4 291A12.5 12.5 0 0 1 477 286.5H650A12.5 12.5 0 0 1 659.6 291Z" class="ce"/>
+<text x="479" y="319" class="c25">main</text>
+<text x="479" y="337" class="c26 M">src/main.rs</text>
+<text x="479" y="362" class="c27">CLI: replay, voice,</text>
+<text x="479" y="379" class="c27">login/logout/whoami and</text>
+<text x="479" y="396" class="c27">the hidden hook</text>
+<rect x="479" y="406" width="97" height="20" rx="10" class="c0"/>
+<text x="487" y="420" class="c28 M">enum Command</text>
+<rect x="479" y="430" width="56" height="20" rx="10" class="c0"/>
+<text x="487" y="444" class="c28 M">fn run</text>
+<rect x="479" y="454" width="130" height="20" rx="10" class="c0"/>
+<text x="487" y="468" class="c28 M">fn replay_command</text>
+<rect x="688" y="289" width="197" height="203" rx="12" class="c24"/>
+<rect x="688" y="287" width="197" height="203" rx="12" class="c8"/>
+<path d="M690.4 291A12.5 12.5 0 0 1 700 286.5H873A12.5 12.5 0 0 1 882.6 291Z" class="ce"/>
+<text x="702" y="319" class="c25">extension</text>
+<text x="702" y="337" class="c26 M">src/extension.rs</text>
+<text x="702" y="362" class="c27">Answers host page and</text>
+<text x="702" y="379" class="c27">step calls for replay</text>
+<text x="702" y="396" class="c27">routes</text>
+<rect x="702" y="406" width="83" height="20" rx="10" class="c0"/>
+<text x="710" y="420" class="c28 M">fn handler</text>
+<rect x="702" y="430" width="63" height="20" rx="10" class="c0"/>
+<text x="710" y="444" class="c28 M">fn page</text>
+<rect x="702" y="454" width="63" height="20" rx="10" class="c0"/>
+<text x="710" y="468" class="c28 M">fn step</text>
+<rect x="242" y="588" width="197" height="203" rx="12" class="c24"/>
+<rect x="242" y="586" width="197" height="203" rx="12" class="c8"/>
+<path d="M244.4 590A12.5 12.5 0 0 1 254 585.5H427A12.5 12.5 0 0 1 436.6 590Z" class="c12"/>
+<text x="256" y="618" class="c25">hook</text>
+<text x="256" y="636" class="c26 M">src/replay/hook.rs</text>
+<text x="256" y="661" class="c27">Pre-push hook: warns of</text>
+<text x="256" y="678" class="c27">secrets, saves the replay</text>
+<rect x="256" y="688" width="117" height="20" rx="10" class="c29"/>
+<text x="264" y="702" class="c2a M">fn install_hook</text>
+<rect x="256" y="712" width="90" height="20" rx="10" class="c29"/>
+<text x="264" y="726" class="c2a M">fn pre_push</text>
+<rect x="465" y="588" width="197" height="203" rx="12" class="c24"/>
+<rect x="465" y="586" width="197" height="203" rx="12" class="c8"/>
+<path d="M467.4 590A12.5 12.5 0 0 1 477 585.5H650A12.5 12.5 0 0 1 659.6 590Z" class="c12"/>
+<text x="479" y="618" class="c25">save</text>
+<text x="479" y="636" class="c26 M">src/replay/save.rs</text>
+<text x="479" y="661" class="c27">Commits new feed steps</text>
+<text x="479" y="678" class="c27">to the replay ref, then</text>
+<text x="479" y="695" class="c27">pushes</text>
+<rect x="479" y="705" width="63" height="20" rx="10" class="c29"/>
+<text x="487" y="719" class="c2a M">fn save</text>
+<rect x="479" y="729" width="123" height="20" rx="10" class="c29"/>
+<text x="487" y="743" class="c2a M">fn commit_sealed</text>
+<rect x="479" y="753" width="137" height="20" rx="10" class="c29"/>
+<text x="487" y="767" class="c2a M">struct SaveOptions</text>
+<rect x="688" y="588" width="197" height="203" rx="12" class="c24"/>
+<rect x="688" y="586" width="197" height="203" rx="12" class="c8"/>
+<path d="M690.4 590A12.5 12.5 0 0 1 700 585.5H873A12.5 12.5 0 0 1 882.6 590Z" class="c12"/>
+<text x="702" y="618" class="c25">exposure</text>
+<text x="702" y="636" class="c26 M">src/replay/exposure.rs</text>
+<text x="702" y="661" class="c27">Checks whether a remote</text>
+<text x="702" y="678" class="c27">is readable without</text>
+<text x="702" y="695" class="c27">sign-in</text>
+<rect x="702" y="705" width="90" height="20" rx="10" class="c29"/>
+<text x="710" y="719" class="c2a M">fn exposure</text>
+<rect x="702" y="729" width="130" height="20" rx="10" class="c29"/>
+<text x="710" y="743" class="c2a M">fn anonymous_read</text>
+<rect x="911" y="588" width="197" height="203" rx="12" class="c24"/>
+<rect x="911" y="586" width="197" height="203" rx="12" class="c8"/>
+<path d="M913.4 590A12.5 12.5 0 0 1 923 585.5H1096A12.5 12.5 0 0 1 1105.6 590Z" class="c12"/>
+<text x="925" y="618" class="c25">narration</text>
+<text x="925" y="636" class="c26 M">src/replay/narration.rs</text>
+<text x="925" y="661" class="c27">Commits spoken lines</text>
+<text x="925" y="678" class="c27">beside the replay</text>
+<text x="925" y="695" class="c27">(refs/ccc/voice)</text>
+<rect x="925" y="705" width="110" height="20" rx="10" class="c29"/>
+<text x="933" y="719" class="c2a M">fn share_voice</text>
+<rect x="465" y="887" width="197" height="203" rx="12" class="c24"/>
+<rect x="465" y="885" width="197" height="203" rx="12" class="c8"/>
+<path d="M467.4 889A12.5 12.5 0 0 1 477 884.5H650A12.5 12.5 0 0 1 659.6 889Z" class="c15"/>
+<text x="479" y="917" class="c25">playback</text>
+<text x="479" y="935" class="c26 M">src/replay/playback.rs</text>
+<text x="479" y="960" class="c27">Lists, opens and fetches</text>
+<text x="479" y="977" class="c27">saved replays for</text>
+<text x="479" y="994" class="c27">reviewers</text>
+<rect x="479" y="1004" width="70" height="20" rx="10" class="c2b"/>
+<text x="487" y="1018" class="c2c M">fn steps</text>
+<rect x="479" y="1028" width="63" height="20" rx="10" class="c2b"/>
+<text x="487" y="1042" class="c2c M">fn open</text>
+<rect x="479" y="1052" width="123" height="20" rx="10" class="c2b"/>
+<text x="487" y="1066" class="c2c M">fn fetch_replays</text>
+<rect x="688" y="887" width="197" height="203" rx="12" class="c24"/>
+<rect x="688" y="885" width="197" height="203" rx="12" class="c8"/>
+<path d="M690.4 889A12.5 12.5 0 0 1 700 884.5H873A12.5 12.5 0 0 1 882.6 889Z" class="c15"/>
+<text x="702" y="917" class="c25">replay</text>
+<text x="702" y="935" class="c26 M">src/replay.rs</text>
+<text x="702" y="960" class="c27">Git helpers, ref names,</text>
+<text x="702" y="977" class="c27">recording consent and</text>
+<text x="702" y="994" class="c27">status</text>
+<rect x="702" y="1004" width="97" height="20" rx="10" class="c2b"/>
+<text x="710" y="1018" class="c2c M">fn write_ref</text>
+<rect x="702" y="1028" width="110" height="20" rx="10" class="c2b"/>
+<text x="710" y="1042" class="c2c M">fn set_consent</text>
+<rect x="702" y="1052" width="123" height="20" rx="10" class="c2b"/>
+<text x="710" y="1066" class="c2c M">const REF_PREFIX</text>
+<rect x="465" y="1186" width="197" height="186" rx="12" class="c24"/>
+<rect x="465" y="1184" width="197" height="186" rx="12" class="c8"/>
+<path d="M467.4 1188A12.5 12.5 0 0 1 477 1183.5H650A12.5 12.5 0 0 1 659.6 1188Z" class="c18"/>
+<text x="479" y="1216" class="c25">runccc</text>
+<text x="479" y="1234" class="c26 M">src/runccc.rs</text>
+<text x="479" y="1259" class="c27">runccc key-service client:</text>
+<text x="479" y="1276" class="c27">sign-in, keys, age sealing</text>
+<rect x="479" y="1286" width="123" height="20" rx="10" class="c17"/>
+<text x="487" y="1300" class="c2d M">fn Client::login</text>
+<rect x="479" y="1310" width="117" height="20" rx="10" class="c17"/>
+<text x="487" y="1324" class="c2d M">fn Client::keys</text>
+<rect x="479" y="1334" width="63" height="20" rx="10" class="c17"/>
+<text x="487" y="1348" class="c2d M">fn team</text>
+<rect x="688" y="1186" width="197" height="186" rx="12" class="c24"/>
+<rect x="688" y="1184" width="197" height="186" rx="12" class="c8"/>
+<path d="M690.4 1188A12.5 12.5 0 0 1 700 1183.5H873A12.5 12.5 0 0 1 882.6 1188Z" class="c18"/>
+<text x="702" y="1216" class="c25">voice</text>
+<text x="702" y="1234" class="c26 M">src/voice.rs</text>
+<text x="702" y="1259" class="c27">Downloads Kokoro voice</text>
+<text x="702" y="1276" class="c27">files; keeps spoken lines</text>
+<rect x="702" y="1286" width="130" height="20" rx="10" class="c17"/>
+<text x="710" y="1300" class="c2d M">fn start_download</text>
+<rect x="702" y="1310" width="76" height="20" rx="10" class="c17"/>
+<text x="710" y="1324" class="c2d M">fn status</text>
+<rect x="702" y="1334" width="97" height="20" rx="10" class="c17"/>
+<text x="710" y="1348" class="c2d M">fn keep_line</text>
+<rect x="680" y="502" width="82" height="20" rx="10" class="c1c"/>
+<text x="721" y="516" class="c1d">saved steps</text>
+<rect x="812" y="502" width="71" height="20" rx="10" class="c1c"/>
+<text x="848" y="516" class="c1d">voice files</text>
+<rect x="513" y="554" width="102" height="20" rx="10" class="c1c"/>
+<text x="564" y="568" class="c1d">ccc replay save</text>
+<rect x="383" y="502" width="109" height="20" rx="10" class="c1c"/>
+<text x="437" y="516" class="c1d">pre-push, install</text>
+<rect x="479" y="528" width="91" height="20" rx="10" class="c1c"/>
+<text x="525" y="542" class="c1d">login, whoami</text>
+<rect x="387" y="801" width="86" height="20" rx="10" class="c20"/>
+<text x="430" y="815" class="c1d">save on push</text>
+<rect x="636" y="827" width="92" height="20" rx="10" class="c20"/>
+<text x="682" y="841" class="c1d">remote reach</text>
+<rect x="397" y="827" width="109" height="20" rx="10" class="c20"/>
+<text x="452" y="841" class="c1d">seal to team key</text>
+<rect x="772" y="853" width="74" height="20" rx="10" class="c20"/>
+<text x="809" y="867" class="c1d">voice lines</text>
+<rect x="536" y="1152" width="86" height="20" rx="10" class="c23"/>
+<text x="578" y="1166" class="c1d">unwrap keys</text>
+<path d="M600 1408V1430" class="ca"/>
+<polygon points="600,1436 595.8,1430 604.2,1430" class="cb"/>
+<text x="610" y="1427" class="cc">builds on</text>
+<text x="40" y="1465" class="c7">DEPENDS ON</text>
+<rect x="138" y="1448" width="117" height="26" rx="13" class="c0"/><text x="149" y="1465" class="c2e M">crates/plugin</text>
+<rect x="263" y="1448" width="103" height="26" rx="13" class="c0"/><text x="274" y="1465" class="c2e M">crates/core</text>
+<rect x="374" y="1448" width="124" height="26" rx="13" class="c0"/><text x="385" y="1465" class="c2e M">crates/prompts</text>
+<rect x="506" y="1448" width="132" height="26" rx="13" class="c0"/><text x="517" y="1465" class="c2e M">crates/security</text>
+<rect x="646" y="1448" width="44" height="26" rx="13" class="c2f"/><text x="657" y="1465" class="c30 M">age</text>
+<rect x="698" y="1448" width="81" height="26" rx="13" class="c2f"/><text x="709" y="1465" class="c30 M">age-core</text>
+<rect x="786" y="1448" width="51" height="26" rx="13" class="c2f"/><text x="797" y="1465" class="c30 M">sha2</text>
+<rect x="846" y="1448" width="66" height="26" rx="13" class="c2f"/><text x="857" y="1465" class="c30 M">base64</text>
+<rect x="920" y="1448" width="51" height="26" rx="13" class="c2f"/><text x="931" y="1465" class="c30 M">clap</text>
+<rect x="979" y="1448" width="95" height="26" rx="13" class="c2f"/><text x="990" y="1465" class="c30 M">serde_json</text>
+<rect x="40" y="1500" width="1120" height="298" rx="12" class="c8"/>
+<text x="58" y="1530" class="c31 D">Touches the outside world</text>
+<text x="328" y="1530" class="c32">what this plugin exposes, reads or writes</text>
+<rect x="58" y="1550" width="46" height="22" rx="11" class="c17"/>
+<text x="81" y="1565" class="c33">PROC</text>
+<text x="114" y="1566" class="c34 M">ccc-replay --ccc-serve</text>
+<text x="312" y="1566" class="c35">hello, page, step; requires vis</text>
+<rect x="58" y="1584" width="46" height="22" rx="11" class="c17"/>
+<text x="81" y="1599" class="c36">CLI</text>
+<text x="114" y="1600" class="c34 M">ccc replay save | install | enable …</text>
+<text x="425" y="1600" class="c35">save, hook install, consent</text>
+<rect x="58" y="1618" width="46" height="22" rx="11" class="c17"/>
+<text x="81" y="1633" class="c36">CLI</text>
+<text x="114" y="1634" class="c34 M">ccc voice status | download | remove</text>
+<text x="425" y="1634" class="c35">the narration voice</text>
+<rect x="58" y="1652" width="46" height="22" rx="11" class="c17"/>
+<text x="81" y="1667" class="c36">CLI</text>
+<text x="114" y="1668" class="c34 M">ccc login | logout | whoami</text>
+<text x="352" y="1668" class="c35">runccc key-service sign-in</text>
+<rect x="58" y="1686" width="46" height="22" rx="11" class="c2b"/>
+<text x="81" y="1701" class="c37">GIT</text>
+<text x="114" y="1702" class="c34 M">refs/ccc/replay/&lt;branch&gt;</text>
+<text x="328" y="1702" class="c35">replay commits beside the branch</text>
+<rect x="58" y="1720" width="46" height="22" rx="11" class="c2b"/>
+<text x="81" y="1735" class="c37">GIT</text>
+<text x="114" y="1736" class="c34 M">refs/ccc/voice/&lt;branch&gt;</text>
+<text x="320" y="1736" class="c35">narration, outside default fetch</text>
+<rect x="58" y="1754" width="46" height="22" rx="11" class="c2b"/>
+<text x="81" y="1769" class="c37">GIT</text>
+<text x="114" y="1770" class="c34 M">pre-push hook · config ccc.replay</text>
+<text x="401" y="1770" class="c35">secret warning + save · cons…</text>
+<rect x="610" y="1550" width="46" height="22" rx="11" class="c29"/>
+<text x="633" y="1565" class="c38">HTTP</text>
+<text x="666" y="1566" class="c34 M">GET /vis/replays · /vis/events?replay=</text>
+<text x="993" y="1566" class="c35">list and open saved rep…</text>
+<rect x="610" y="1584" width="46" height="22" rx="11" class="c29"/>
+<text x="633" y="1599" class="c38">HTTP</text>
+<text x="666" y="1600" class="c34 M">/vis/voice, /vis/voice/file|line/…</text>
+<text x="961" y="1600" class="c35">voice status, files, lines</text>
+<rect x="610" y="1618" width="46" height="22" rx="11" class="c29"/>
+<text x="633" y="1633" class="c38">NET</text>
+<text x="666" y="1634" class="c34 M">teams.runccc.dev (RUNCCC_URL)</text>
+<text x="920" y="1634" class="c35">login, team keys, unwrap</text>
+<rect x="610" y="1652" width="46" height="22" rx="11" class="c29"/>
+<text x="633" y="1667" class="c38">NET</text>
+<text x="666" y="1668" class="c34 M">jsdelivr · huggingface (Kokoro-82M)</text>
+<text x="969" y="1668" class="c35">voice files, hash-pinned</text>
+<rect x="610" y="1686" width="46" height="22" rx="11" class="c2b"/>
+<text x="633" y="1701" class="c39">FILE</text>
+<text x="666" y="1702" class="c34 M">.ccc/timeline.jsonl · .ccc/map.json</text>
+<text x="969" y="1702" class="c35">feed to save · sharing rules</text>
+<rect x="610" y="1720" width="46" height="22" rx="11" class="c2b"/>
+<text x="633" y="1735" class="c39">FILE</text>
+<text x="666" y="1736" class="c34 M">~/.config/ccc/runccc</text>
+<text x="848" y="1736" class="c35">token and cached keys (0600)</text>
+<rect x="610" y="1754" width="46" height="22" rx="11" class="c2b"/>
+<text x="633" y="1769" class="c39">FILE</text>
+<text x="666" y="1770" class="c34 M">&lt;cache&gt;/voices/…</text>
+<text x="815" y="1770" class="c35">voice pack and kept lines</text>
+<path d="M40 1822H74" class="c3a"/>
+<circle cx="40" cy="1822" r="3" class="c1b"/>
+<polygon points="80,1822 73,1817.1 73,1826.9" class="ce"/>
+<text x="90" y="1826" class="c35">call or import seen in the ccc code map (coloured by the calling layer)</text>
+<text x="1160" y="1826" class="c3b">generated 2026-12-03 from the ccc code map</text>
+</svg>

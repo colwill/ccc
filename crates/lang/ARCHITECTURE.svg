@@ -1,0 +1,306 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="2039" viewBox="0 0 1200 2039" role="img" aria-labelledby="t d"><title id="t">ccc-lang architecture</title><desc id="d">Detects each file's language and walks its tree-sitter syntax tree into ccc's symbol model.</desc><rect x="0" y="0" width="1200" height="2039" class="c38"/><rect x="1" y="1" width="1198" height="2037" rx="20" class="c39"/>
+<style>@import url('https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,800;0,900;1,800;1,900&amp;display=swap');text{font-family:ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji'}.M{font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace}.D{font-family:Montserrat, ui-sans-serif, system-ui, sans-serif}.c0{fill:#E0ECEB}.c1{font-size:11px;font-weight:600;fill:#36726F}.c2{font-size:13px;font-weight:500;fill:#737373}.c3{fill:#254346}.c4{font-size:32px;font-weight:800;fill:#0A0A0A}.c5{font-size:12.5px;font-weight:500;fill:#737373;text-anchor:end}.c6{font-size:16px;font-weight:400;fill:#525252}.c7{font-size:12px;font-weight:600;fill:#737373;letter-spacing:0.4px}.c8{fill:#FFFFFF;stroke:#E5E5E5;stroke-width:1}.c9{font-size:12px;font-weight:500;fill:#404040}.ca{fill:none;stroke:#A3A3A3;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:4 4}.cb{fill:#A3A3A3}.cc{font-size:11px;font-weight:500;fill:#737373}.cd{fill:#F0F6F5}.ce{fill:#36726F}.cf{font-size:12.5px;font-weight:700;fill:#FFFFFF;text-anchor:middle}.c10{font-size:12px;font-weight:800;fill:#254346;font-style:italic}.c11{fill:#F1F2F7}.c12{fill:#52577A}.c13{font-size:12px;font-weight:800;fill:#292B3D;font-style:italic}.c14{fill:#F7F2F5}.c15{fill:#72435E}.c16{font-size:12px;font-weight:800;fill:#432C3D;font-style:italic}.c17{fill:#F5F5F5}.c18{fill:#525252}.c19{font-size:12px;font-weight:800;fill:#262626;font-style:italic}.c1a{fill:none;stroke:#36726F;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;opacity:0.9}.c1b{fill:#FFFFFF;stroke:#36726F;stroke-width:1.6}.c1c{fill:#FFFFFF;stroke:#36726F;stroke-width:1.2}.c1d{font-size:11px;font-weight:600;fill:#404040;text-anchor:middle}.c1e{fill:none;stroke:#52577A;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;opacity:0.9}.c1f{fill:#FFFFFF;stroke:#52577A;stroke-width:1.6}.c20{fill:#FFFFFF;stroke:#52577A;stroke-width:1.2}.c21{fill:none;stroke:#72435E;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;opacity:0.9}.c22{fill:#FFFFFF;stroke:#72435E;stroke-width:1.6}.c23{fill:#FFFFFF;stroke:#72435E;stroke-width:1.2}.c24{fill:#000000;opacity:0.05}.c25{font-size:15px;font-weight:600;fill:#0A0A0A}.c26{font-size:11px;font-weight:500;fill:#A3A3A3}.c27{font-size:12.5px;font-weight:400;fill:#525252}.c28{font-size:11px;font-weight:500;fill:#36726F}.c29{fill:#E0E2EC}.c2a{font-size:11px;font-weight:500;fill:#52577A}.c2b{fill:#ECE3E8}.c2c{font-size:11px;font-weight:500;fill:#72435E}.c2d{font-size:11px;font-weight:500;fill:#525252}.c2e{fill:#F5F5F5;stroke:#E5E5E5;stroke-width:1}.c2f{font-size:12px;font-weight:500;fill:#525252}.c30{font-size:16px;font-weight:800;fill:#0A0A0A}.c31{font-size:12.5px;font-weight:400;fill:#737373}.c32{font-size:10px;font-weight:700;fill:#72435E;text-anchor:middle;letter-spacing:0.6px}.c33{font-size:12.5px;font-weight:600;fill:#0A0A0A}.c34{font-size:12px;font-weight:400;fill:#737373}.c35{font-size:10px;font-weight:700;fill:#262626;text-anchor:middle;letter-spacing:0.6px}.c36{fill:none;stroke:#36726F;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.c37{font-size:12px;font-weight:400;fill:#A3A3A3;text-anchor:end}.c38{fill:#FAFAFA}.c39{fill:none;stroke:#E5E5E5;stroke-width:1}</style>
+<rect x="40" y="40" width="60" height="22" rx="11" class="c0"/><text x="51" y="55" class="c1">CRATE</text>
+<text x="112" y="56" class="c2 M">crates/lang/</text>
+<a xlink:href="https://runccc.dev"><title>RUN CCC</title><rect x="976" y="36" width="184" height="52" rx="12" class="c3"/><image x="993" y="45" width="150" height="33.5" xlink:href="data:image/png;base64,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"/></a>
+<text x="40" y="100" class="c4 D">ccc-lang</text>
+<text x="1160" y="110" class="c5">16 modules · 4 layers · 9 flows</text>
+<text x="40" y="136" class="c6">Detects each file's language and walks its tree-sitter syntax tree into ccc's symbol model.</text>
+<text x="40" y="166" class="c7">USED BY</text>
+<rect x="114" y="149" width="124" height="26" rx="13" class="c8"/><text x="125" y="166" class="c9 M">crates/changes</text>
+<rect x="246" y="149" width="139" height="26" rx="13" class="c8"/><text x="257" y="166" class="c9 M">crates/contracts</text>
+<rect x="394" y="149" width="132" height="26" rx="13" class="c8"/><text x="405" y="166" class="c9 M">crates/coverage</text>
+<rect x="533" y="149" width="132" height="26" rx="13" class="c8"/><text x="544" y="166" class="c9 M">crates/insights</text>
+<rect x="673" y="149" width="95" height="26" rx="13" class="c8"/><text x="684" y="166" class="c9 M">crates/map</text>
+<rect x="776" y="149" width="132" height="26" rx="13" class="c8"/><text x="787" y="166" class="c9 M">crates/security</text>
+<rect x="916" y="149" width="139" height="26" rx="13" class="c8"/><text x="927" y="166" class="c9 M">crates/telemetry</text>
+<rect x="114" y="183" width="124" height="26" rx="13" class="c8"/><text x="125" y="200" class="c9 M">plugins/agents</text>
+<rect x="246" y="183" width="110" height="26" rx="13" class="c8"/><text x="257" y="200" class="c9 M">plugins/edit</text>
+<rect x="364" y="183" width="124" height="26" rx="13" class="c8"/><text x="375" y="200" class="c9 M">plugins/server</text>
+<rect x="497" y="183" width="103" height="26" rx="13" class="c8"/><text x="508" y="200" class="c9 M">plugins/vis</text>
+<rect x="607" y="183" width="139" height="26" rx="13" class="c8"/><text x="618" y="200" class="c9 M">src (ccc binary)</text>
+<path d="M600 219V241" class="ca"/>
+<polygon points="600,247 595.8,241 604.2,241" class="cb"/>
+<text x="610" y="238" class="cc">calls into</text>
+<rect x="40" y="249" width="1120" height="1516" rx="12" class="c8"/>
+<rect x="50" y="271" width="1100" height="235" rx="10" class="cd"/>
+<rect x="50" y="285" width="4" height="207" rx="2" class="ce"/>
+<circle cx="80" cy="301" r="12" class="ce"/>
+<text x="80" y="306" class="cf">1</text>
+<text x="68" y="333" class="c10 D">ENTRY POINT</text>
+<rect x="50" y="596" width="1100" height="639" rx="10" class="c11"/>
+<rect x="50" y="610" width="4" height="611" rx="2" class="c12"/>
+<circle cx="80" cy="626" r="12" class="c12"/>
+<text x="80" y="630" class="cf">2</text>
+<text x="68" y="658" class="c13 D">PER-</text>
+<text x="68" y="675" class="c13 D">CONSTRUCT</text>
+<text x="68" y="692" class="c13 D">EXTRACTORS</text>
+<rect x="50" y="1259" width="1100" height="211" rx="10" class="c14"/>
+<rect x="50" y="1273" width="4" height="183" rx="2" class="c15"/>
+<circle cx="80" cy="1289" r="12" class="c15"/>
+<text x="80" y="1294" class="cf">3</text>
+<text x="68" y="1321" class="c16 D">LANGUAGE</text>
+<text x="68" y="1338" class="c16 D">RULES</text>
+<rect x="50" y="1508" width="1100" height="235" rx="10" class="c17"/>
+<rect x="50" y="1522" width="4" height="207" rx="2" class="c18"/>
+<circle cx="80" cy="1538" r="12" class="c18"/>
+<text x="80" y="1542" class="cf">4</text>
+<text x="68" y="1570" class="c19 D">SYMBOL MODEL</text>
+<text x="68" y="1587" class="c19 D">(OUTPUT)</text>
+<path d="M606 490L606 555Q606 564 597 564L350 564Q340 564 340 573L340 604" class="c1a"/>
+<polygon points="340.5,611 335.6,604 345.4,604" class="ce"/>
+<circle cx="606" cy="490" r="3" class="c1b"/>
+<path d="M652 490L652 581Q652 590 643 590L570 590Q564 590 564 597L564 604" class="c1a"/>
+<polygon points="563.5,611 558.6,604 568.4,604" class="ce"/>
+<circle cx="652" cy="490" r="3" class="c1b"/>
+<path d="M698 490L698 503Q698 512 707 512L778 512Q786 512 786 521L786 604" class="c1a"/>
+<polygon points="786.5,611 781.6,604 791.4,604" class="ce"/>
+<circle cx="698" cy="490" r="3" class="c1b"/>
+<path d="M721 490L721 529Q721 538 730 538L1000 538Q1010 538 1010 547L1010 604" class="c1a"/>
+<polygon points="1009.5,611 1004.6,604 1014.4,604" class="ce"/>
+<circle cx="721" cy="490" r="3" class="c1b"/>
+<path d="M744 490L744 555Q744 564 753 564L885 564Q894 564 894 573L894 804Q894 813 903 813L1000 813Q1010 813 1010 822L1010 853" class="c1a"/>
+<polygon points="1009.5,860 1004.6,853 1014.4,853" class="ce"/>
+<circle cx="744" cy="490" r="3" class="c1b"/>
+<path d="M629 490L629 529Q629 538 620 538L242 538Q233 538 233 547L233 1238Q233 1247 242 1247L443 1247Q452 1247 452 1256L452 1267" class="c1a"/>
+<polygon points="452,1274 447.1,1267 456.9,1267" class="ce"/>
+<circle cx="629" cy="490" r="3" class="c1b"/>
+<path d="M675 490L675 503Q675 512 666 512L232 512Q224 512 224 521L224 1467Q224 1476 232 1476L651 1476Q660 1476 660 1485L660 1516" class="c1a"/>
+<polygon points="660,1523 655.1,1516 664.9,1516" class="ce"/>
+<circle cx="675" cy="490" r="3" class="c1b"/>
+<path d="M1010 791L1010 830Q1010 839 1018 839L1108 839Q1117 839 1117 848L1117 1238Q1117 1247 1108 1247L684 1247Q675 1247 675 1256L675 1267" class="c1e"/>
+<polygon points="675,1274 670.1,1267 679.9,1267" class="c12"/>
+<circle cx="1010" cy="791" r="3" class="c1f"/>
+<path d="M675 1454L675 1494Q675 1502 682 1502L683 1502Q690 1502 690 1509L690 1516" class="c21"/>
+<polygon points="690,1523 685.1,1516 694.9,1516" class="c15"/>
+<circle cx="675" cy="1454" r="3" class="c22"/>
+<rect x="576" y="289" width="197" height="203" rx="12" class="c24"/>
+<rect x="576" y="287" width="197" height="203" rx="12" class="c8"/>
+<path d="M578.4 291A12.5 12.5 0 0 1 588 286.5H761A12.5 12.5 0 0 1 770.6 291Z" class="ce"/>
+<text x="590" y="319" class="c25">extract</text>
+<text x="590" y="337" class="c26 M">src/extract.rs</text>
+<text x="590" y="362" class="c27">Parses source with</text>
+<text x="590" y="379" class="c27">tree-sitter and walks it</text>
+<text x="590" y="396" class="c27">into symbols</text>
+<rect x="590" y="406" width="83" height="20" rx="10" class="c0"/>
+<text x="598" y="420" class="c28 M">fn extract</text>
+<rect x="590" y="430" width="117" height="20" rx="10" class="c0"/>
+<text x="598" y="444" class="c28 M">fn extract_with</text>
+<rect x="590" y="454" width="123" height="20" rx="10" class="c0"/>
+<text x="598" y="468" class="c28 M">struct Extracted</text>
+<rect x="242" y="614" width="197" height="179" rx="12" class="c24"/>
+<rect x="242" y="612" width="197" height="179" rx="12" class="c8"/>
+<path d="M244.4 616A12.5 12.5 0 0 1 254 611.5H427A12.5 12.5 0 0 1 436.6 616Z" class="c12"/>
+<text x="256" y="644" class="c25">funcs</text>
+<text x="256" y="662" class="c26 M">src/extract/funcs.rs</text>
+<text x="256" y="687" class="c27">Function definitions:</text>
+<text x="256" y="704" class="c27">name, params, return</text>
+<text x="256" y="721" class="c27">type, doc</text>
+<rect x="256" y="731" width="117" height="20" rx="10" class="c29"/>
+<text x="264" y="745" class="c2a M">fn extract_func</text>
+<rect x="256" y="755" width="110" height="20" rx="10" class="c29"/>
+<text x="264" y="769" class="c2a M">fn param_pairs</text>
+<rect x="465" y="614" width="197" height="179" rx="12" class="c24"/>
+<rect x="465" y="612" width="197" height="179" rx="12" class="c8"/>
+<path d="M467.4 616A12.5 12.5 0 0 1 477 611.5H650A12.5 12.5 0 0 1 659.6 616Z" class="c12"/>
+<text x="479" y="644" class="c25">calls</text>
+<text x="479" y="662" class="c26 M">src/extract/calls.rs</text>
+<text x="479" y="687" class="c27">Call sites, constructions</text>
+<text x="479" y="704" class="c27">and qualified usages</text>
+<rect x="479" y="714" width="123" height="20" rx="10" class="c29"/>
+<text x="487" y="728" class="c2a M">fn classify_call</text>
+<rect x="479" y="738" width="130" height="20" rx="10" class="c29"/>
+<text x="487" y="752" class="c2a M">fn construct_site</text>
+<rect x="688" y="614" width="197" height="179" rx="12" class="c24"/>
+<rect x="688" y="612" width="197" height="179" rx="12" class="c8"/>
+<path d="M690.4 616A12.5 12.5 0 0 1 700 611.5H873A12.5 12.5 0 0 1 882.6 616Z" class="c12"/>
+<text x="702" y="644" class="c25">types</text>
+<text x="702" y="662" class="c26 M">src/extract/types.rs</text>
+<text x="702" y="687" class="c27">Binds local and receiver</text>
+<text x="702" y="704" class="c27">types to resolve calls</text>
+<rect x="702" y="714" width="143" height="20" rx="10" class="c29"/>
+<text x="710" y="728" class="c2a M">fn bind_declaration</text>
+<rect x="702" y="738" width="123" height="20" rx="10" class="c29"/>
+<text x="710" y="752" class="c2a M">fn receiver_type</text>
+<rect x="911" y="614" width="197" height="179" rx="12" class="c24"/>
+<rect x="911" y="612" width="197" height="179" rx="12" class="c8"/>
+<path d="M913.4 616A12.5 12.5 0 0 1 923 611.5H1096A12.5 12.5 0 0 1 1105.6 616Z" class="c12"/>
+<text x="925" y="644" class="c25">marks</text>
+<text x="925" y="662" class="c26 M">src/extract/marks.rs</text>
+<text x="925" y="687" class="c27">Test markers: attributes,</text>
+<text x="925" y="704" class="c27">test macros, test labels</text>
+<rect x="925" y="714" width="110" height="20" rx="10" class="c29"/>
+<text x="933" y="728" class="c2a M">fn marked_test</text>
+<rect x="925" y="738" width="103" height="20" rx="10" class="c29"/>
+<text x="933" y="752" class="c2a M">fn label_span</text>
+<rect x="242" y="863" width="197" height="162" rx="12" class="c24"/>
+<rect x="242" y="861" width="197" height="162" rx="12" class="c8"/>
+<path d="M244.4 865A12.5 12.5 0 0 1 254 860.5H427A12.5 12.5 0 0 1 436.6 865Z" class="c12"/>
+<text x="256" y="893" class="c25">consts</text>
+<text x="256" y="911" class="c26 M">src/extract/consts.rs</text>
+<text x="256" y="936" class="c27">Constants and enum</text>
+<text x="256" y="953" class="c27">variants</text>
+<rect x="256" y="963" width="130" height="20" rx="10" class="c29"/>
+<text x="264" y="977" class="c2a M">fn extract_consts</text>
+<rect x="256" y="987" width="137" height="20" rx="10" class="c29"/>
+<text x="264" y="1001" class="c2a M">fn extract_variant</text>
+<rect x="465" y="863" width="197" height="162" rx="12" class="c24"/>
+<rect x="465" y="861" width="197" height="162" rx="12" class="c8"/>
+<path d="M467.4 865A12.5 12.5 0 0 1 477 860.5H650A12.5 12.5 0 0 1 659.6 865Z" class="c12"/>
+<text x="479" y="893" class="c25">imports</text>
+<text x="479" y="911" class="c26 M">src/extract/imports.rs</text>
+<text x="479" y="936" class="c27">Import, use and include</text>
+<text x="479" y="953" class="c27">statements; re-exports</text>
+<rect x="479" y="963" width="130" height="20" rx="10" class="c29"/>
+<text x="487" y="977" class="c2a M">fn extract_import</text>
+<rect x="688" y="863" width="197" height="162" rx="12" class="c24"/>
+<rect x="688" y="861" width="197" height="162" rx="12" class="c8"/>
+<path d="M690.4 865A12.5 12.5 0 0 1 700 860.5H873A12.5 12.5 0 0 1 882.6 865Z" class="c12"/>
+<text x="702" y="893" class="c25">scopes</text>
+<text x="702" y="911" class="c26 M">src/extract/scopes.rs</text>
+<text x="702" y="936" class="c27">Finds the type or receiver</text>
+<text x="702" y="953" class="c27">that owns a function</text>
+<rect x="702" y="963" width="103" height="20" rx="10" class="c29"/>
+<text x="710" y="977" class="c2a M">fn type_scope</text>
+<rect x="702" y="987" width="103" height="20" rx="10" class="c29"/>
+<text x="710" y="1001" class="c2a M">fn func_owner</text>
+<rect x="911" y="863" width="197" height="162" rx="12" class="c24"/>
+<rect x="911" y="861" width="197" height="162" rx="12" class="c8"/>
+<path d="M913.4 865A12.5 12.5 0 0 1 923 860.5H1096A12.5 12.5 0 0 1 1105.6 865Z" class="c12"/>
+<text x="925" y="893" class="c25">skips</text>
+<text x="925" y="911" class="c26 M">src/extract/skips.rs</text>
+<text x="925" y="936" class="c27">Applies ccc:skip directives</text>
+<text x="925" y="953" class="c27">that withdraw code</text>
+<rect x="925" y="963" width="110" height="20" rx="10" class="c29"/>
+<text x="933" y="977" class="c2a M">fn maybe_skips</text>
+<rect x="925" y="987" width="110" height="20" rx="10" class="c29"/>
+<text x="933" y="1001" class="c2a M">fn apply_skips</text>
+<rect x="354" y="1059" width="197" height="162" rx="12" class="c24"/>
+<rect x="354" y="1057" width="197" height="162" rx="12" class="c8"/>
+<path d="M356.4 1061A12.5 12.5 0 0 1 366 1056.5H539A12.5 12.5 0 0 1 548.6 1061Z" class="c12"/>
+<text x="368" y="1089" class="c25">metrics</text>
+<text x="368" y="1107" class="c26 M">src/extract/metrics.rs</text>
+<text x="368" y="1132" class="c27">Counts loops, branches,</text>
+<text x="368" y="1149" class="c27">resource acquire/release</text>
+<rect x="368" y="1159" width="83" height="20" rx="10" class="c29"/>
+<text x="376" y="1173" class="c2a M">fn measure</text>
+<rect x="576" y="1059" width="197" height="162" rx="12" class="c24"/>
+<rect x="576" y="1057" width="197" height="162" rx="12" class="c8"/>
+<path d="M578.4 1061A12.5 12.5 0 0 1 588 1056.5H761A12.5 12.5 0 0 1 770.6 1061Z" class="c12"/>
+<text x="590" y="1089" class="c25">notes</text>
+<text x="590" y="1107" class="c26 M">src/extract/notes.rs</text>
+<text x="590" y="1132" class="c27">Keeps</text>
+<text x="590" y="1149" class="c27">TODO/FIXME-style</text>
+<text x="590" y="1166" class="c27">comments as notes</text>
+<rect x="590" y="1176" width="103" height="20" rx="10" class="c29"/>
+<text x="598" y="1190" class="c2a M">fn maybe_note</text>
+<rect x="800" y="1059" width="197" height="162" rx="12" class="c24"/>
+<rect x="800" y="1057" width="197" height="162" rx="12" class="c8"/>
+<path d="M802.4 1061A12.5 12.5 0 0 1 812 1056.5H985A12.5 12.5 0 0 1 994.6 1061Z" class="c12"/>
+<text x="814" y="1089" class="c25">helpers</text>
+<text x="814" y="1107" class="c26 M">src/extract/helpers.rs</text>
+<text x="814" y="1132" class="c27">Small node text and</text>
+<text x="814" y="1149" class="c27">position helpers</text>
+<rect x="814" y="1159" width="63" height="20" rx="10" class="c29"/>
+<text x="822" y="1173" class="c2a M">fn text</text>
+<rect x="814" y="1183" width="56" height="20" rx="10" class="c29"/>
+<text x="822" y="1197" class="c2a M">fn pos</text>
+<rect x="354" y="1277" width="197" height="179" rx="12" class="c24"/>
+<rect x="354" y="1275" width="197" height="179" rx="12" class="c8"/>
+<path d="M356.4 1279A12.5 12.5 0 0 1 366 1274.5H539A12.5 12.5 0 0 1 548.6 1279Z" class="c15"/>
+<text x="368" y="1307" class="c25">languages</text>
+<text x="368" y="1325" class="c26 M">src/languages.rs</text>
+<text x="368" y="1350" class="c27">Supported languages,</text>
+<text x="368" y="1367" class="c27">extension detection, node</text>
+<text x="368" y="1384" class="c27">kinds</text>
+<rect x="368" y="1394" width="103" height="20" rx="10" class="c2b"/>
+<text x="376" y="1408" class="c2c M">enum Language</text>
+<rect x="368" y="1418" width="164" height="20" rx="10" class="c2b"/>
+<text x="376" y="1432" class="c2c M">fn Language::from_path</text>
+<rect x="576" y="1277" width="197" height="179" rx="12" class="c24"/>
+<rect x="576" y="1275" width="197" height="179" rx="12" class="c8"/>
+<path d="M578.4 1279A12.5 12.5 0 0 1 588 1274.5H761A12.5 12.5 0 0 1 770.6 1279Z" class="c15"/>
+<text x="590" y="1307" class="c25">conventions</text>
+<text x="590" y="1325" class="c26 M">src/conventions.rs</text>
+<text x="590" y="1350" class="c27">Test file and test function</text>
+<text x="590" y="1367" class="c27">naming rules</text>
+<rect x="590" y="1377" width="117" height="20" rx="10" class="c2b"/>
+<text x="598" y="1391" class="c2c M">fn is_test_path</text>
+<rect x="590" y="1401" width="143" height="20" rx="10" class="c2b"/>
+<text x="598" y="1415" class="c2c M">fn is_runnable_test</text>
+<rect x="800" y="1277" width="197" height="179" rx="12" class="c24"/>
+<rect x="800" y="1275" width="197" height="179" rx="12" class="c8"/>
+<path d="M802.4 1279A12.5 12.5 0 0 1 812 1274.5H985A12.5 12.5 0 0 1 994.6 1279Z" class="c15"/>
+<text x="814" y="1307" class="c25">syntax</text>
+<text x="814" y="1325" class="c26 M">src/syntax.rs</text>
+<text x="814" y="1350" class="c27">String-literal and name</text>
+<text x="814" y="1367" class="c27">helpers for other crates'</text>
+<text x="814" y="1384" class="c27">scanners</text>
+<rect x="814" y="1394" width="130" height="20" rx="10" class="c2b"/>
+<text x="822" y="1408" class="c2c M">fn is_string_kind</text>
+<rect x="814" y="1418" width="83" height="20" rx="10" class="c2b"/>
+<text x="822" y="1432" class="c2c M">fn unquote</text>
+<rect x="576" y="1526" width="197" height="203" rx="12" class="c24"/>
+<rect x="576" y="1524" width="197" height="203" rx="12" class="c8"/>
+<path d="M578.4 1528A12.5 12.5 0 0 1 588 1523.5H761A12.5 12.5 0 0 1 770.6 1528Z" class="c18"/>
+<text x="590" y="1556" class="c25">model</text>
+<text x="590" y="1574" class="c26 M">src/model.rs</text>
+<text x="590" y="1599" class="c27">Symbol records every</text>
+<text x="590" y="1616" class="c27">crate reads: files, funcs,</text>
+<text x="590" y="1633" class="c27">calls, types</text>
+<rect x="590" y="1643" width="123" height="20" rx="10" class="c17"/>
+<text x="598" y="1657" class="c2d M">struct FileCache</text>
+<rect x="590" y="1667" width="90" height="20" rx="10" class="c17"/>
+<text x="598" y="1681" class="c2d M">struct Func</text>
+<rect x="590" y="1691" width="137" height="20" rx="10" class="c17"/>
+<text x="598" y="1705" class="c2d M">struct FuncMetrics</text>
+<rect x="440" y="554" width="67" height="20" rx="10" class="c1c"/>
+<text x="473" y="568" class="c1d">functions</text>
+<rect x="574" y="580" width="68" height="20" rx="10" class="c1c"/>
+<text x="608" y="594" class="c1d">call sites</text>
+<rect x="703" y="502" width="79" height="20" rx="10" class="c1c"/>
+<text x="742" y="516" class="c1d">binds types</text>
+<rect x="819" y="528" width="92" height="20" rx="10" class="c1c"/>
+<text x="865" y="542" class="c1d">test markers</text>
+<rect x="789" y="554" width="61" height="20" rx="10" class="c1c"/>
+<text x="819" y="568" class="c1d">ccc:skip</text>
+<rect x="397" y="528" width="67" height="20" rx="10" class="c1c"/>
+<text x="431" y="542" class="c1d">grammar</text>
+<rect x="402" y="502" width="95" height="20" rx="10" class="c1c"/>
+<text x="449" y="516" class="c1d">builds records</text>
+<rect x="1024" y="829" width="79" height="20" rx="10" class="c20"/>
+<text x="1063" y="843" class="c1d">test names</text>
+<rect x="644" y="1492" width="77" height="20" rx="10" class="c23"/>
+<text x="682" y="1506" class="c1d">flags tests</text>
+<path d="M600 1765V1787" class="ca"/>
+<polygon points="600,1793 595.8,1787 604.2,1787" class="cb"/>
+<text x="610" y="1784" class="cc">builds on</text>
+<text x="40" y="1822" class="c7">DEPENDS ON</text>
+<rect x="138" y="1805" width="103" height="26" rx="13" class="c2e"/><text x="149" y="1822" class="c2f M">tree-sitter</text>
+<rect x="249" y="1805" width="366" height="26" rx="13" class="c2e"/><text x="260" y="1822" class="c2f M">tree-sitter-{rust,python,go,ts,…} (11 grammars)</text>
+<rect x="623" y="1805" width="59" height="26" rx="13" class="c2e"/><text x="634" y="1822" class="c2f M">serde</text>
+<rect x="40" y="1857" width="1120" height="128" rx="12" class="c8"/>
+<text x="58" y="1887" class="c30 D">Touches the outside world</text>
+<text x="328" y="1887" class="c31">what this crate exposes, reads or writes</text>
+<rect x="58" y="1907" width="46" height="22" rx="11" class="c2b"/>
+<text x="81" y="1922" class="c32">FILE</text>
+<text x="114" y="1922" class="c33 M">source files by extension</text>
+<text x="336" y="1922" class="c34">Language::from_path picks grammar</text>
+<rect x="58" y="1941" width="46" height="22" rx="11" class="c2b"/>
+<text x="81" y="1956" class="c32">FILE</text>
+<text x="114" y="1956" class="c33 M">ccc:skip comments</text>
+<text x="271" y="1956" class="c34">withdraw lines or files from the map</text>
+<rect x="610" y="1907" width="46" height="22" rx="11" class="c2b"/>
+<text x="633" y="1922" class="c32">FILE</text>
+<text x="666" y="1922" class="c33 M">TODO / FIXME / SAFETY … comments</text>
+<text x="945" y="1922" class="c34">indexed as notes</text>
+<rect x="610" y="1941" width="46" height="22" rx="11" class="c17"/>
+<text x="633" y="1956" class="c35">CLI</text>
+<text x="666" y="1956" class="c33 M">--ignore-skip</text>
+<text x="791" y="1956" class="c34">hosts call ignore_skips(flag)</text>
+<path d="M40 2009H74" class="c36"/>
+<circle cx="40" cy="2009" r="3" class="c1b"/>
+<polygon points="80,2009 73,2004.1 73,2013.9" class="ce"/>
+<text x="90" y="2013" class="c34">call or import seen in the ccc code map (coloured by the calling layer)</text>
+<text x="1160" y="2013" class="c37">generated 2026-12-03 from the ccc code map</text>
+</svg>

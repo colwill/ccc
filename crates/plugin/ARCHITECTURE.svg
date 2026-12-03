@@ -1,0 +1,243 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="1451" viewBox="0 0 1200 1451" role="img" aria-labelledby="t d"><title id="t">ccc-plugin architecture</title><desc id="d">The plugin protocol: find, install from releases, run and talk to ccc-&lt;name&gt; programs.</desc><rect x="0" y="0" width="1200" height="1451" class="c37"/><rect x="1" y="1" width="1198" height="1449" rx="20" class="c38"/>
+<style>@import url('https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,800;0,900;1,800;1,900&amp;display=swap');text{font-family:ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji'}.M{font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace}.D{font-family:Montserrat, ui-sans-serif, system-ui, sans-serif}.c0{fill:#E0ECEB}.c1{font-size:11px;font-weight:600;fill:#36726F}.c2{font-size:13px;font-weight:500;fill:#737373}.c3{fill:#254346}.c4{font-size:32px;font-weight:800;fill:#0A0A0A}.c5{font-size:12.5px;font-weight:500;fill:#737373;text-anchor:end}.c6{font-size:16px;font-weight:400;fill:#525252}.c7{font-size:12px;font-weight:600;fill:#737373;letter-spacing:0.4px}.c8{fill:#FFFFFF;stroke:#E5E5E5;stroke-width:1}.c9{font-size:12px;font-weight:500;fill:#404040}.ca{fill:none;stroke:#A3A3A3;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:4 4}.cb{fill:#A3A3A3}.cc{font-size:11px;font-weight:500;fill:#737373}.cd{fill:#F0F6F5}.ce{fill:#36726F}.cf{font-size:12.5px;font-weight:700;fill:#FFFFFF;text-anchor:middle}.c10{font-size:12px;font-weight:800;fill:#254346;font-style:italic}.c11{fill:#F1F2F7}.c12{fill:#52577A}.c13{font-size:12px;font-weight:800;fill:#292B3D;font-style:italic}.c14{fill:#F7F2F5}.c15{fill:#72435E}.c16{font-size:12px;font-weight:800;fill:#432C3D;font-style:italic}.c17{fill:none;stroke:#36726F;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;opacity:0.9}.c18{fill:#FFFFFF;stroke:#36726F;stroke-width:1.6}.c19{fill:#FFFFFF;stroke:#36726F;stroke-width:1.2}.c1a{font-size:11px;font-weight:600;fill:#404040;text-anchor:middle}.c1b{fill:none;stroke:#52577A;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;opacity:0.9}.c1c{fill:#FFFFFF;stroke:#52577A;stroke-width:1.6}.c1d{fill:#FFFFFF;stroke:#52577A;stroke-width:1.2}.c1e{fill:#000000;opacity:0.05}.c1f{font-size:15px;font-weight:600;fill:#0A0A0A}.c20{font-size:11px;font-weight:500;fill:#A3A3A3}.c21{font-size:12.5px;font-weight:400;fill:#525252}.c22{font-size:11px;font-weight:500;fill:#36726F}.c23{fill:#E0E2EC}.c24{font-size:11px;font-weight:500;fill:#52577A}.c25{fill:#ECE3E8}.c26{font-size:11px;font-weight:500;fill:#72435E}.c27{font-size:12px;font-weight:500;fill:#36726F}.c28{fill:#F5F5F5;stroke:#E5E5E5;stroke-width:1}.c29{font-size:12px;font-weight:500;fill:#525252}.c2a{font-size:16px;font-weight:800;fill:#0A0A0A}.c2b{font-size:12.5px;font-weight:400;fill:#737373}.c2c{fill:#F5F5F5}.c2d{font-size:10px;font-weight:700;fill:#262626;text-anchor:middle;letter-spacing:0.6px}.c2e{font-size:12.5px;font-weight:600;fill:#0A0A0A}.c2f{font-size:12px;font-weight:400;fill:#737373}.c30{font-size:10px;font-weight:700;fill:#525252;text-anchor:middle;letter-spacing:0.6px}.c31{font-size:10px;font-weight:700;fill:#254346;text-anchor:middle;letter-spacing:0.6px}.c32{font-size:10px;font-weight:700;fill:#72435E;text-anchor:middle;letter-spacing:0.6px}.c33{font-size:10px;font-weight:700;fill:#52577A;text-anchor:middle;letter-spacing:0.6px}.c34{font-size:10px;font-weight:700;fill:#36726F;text-anchor:middle;letter-spacing:0.6px}.c35{fill:none;stroke:#36726F;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.c36{font-size:12px;font-weight:400;fill:#A3A3A3;text-anchor:end}.c37{fill:#FAFAFA}.c38{fill:none;stroke:#E5E5E5;stroke-width:1}</style>
+<rect x="40" y="40" width="60" height="22" rx="11" class="c0"/><text x="51" y="55" class="c1">CRATE</text>
+<text x="112" y="56" class="c2 M">crates/plugin/</text>
+<a xlink:href="https://runccc.dev"><title>RUN CCC</title><rect x="976" y="36" width="184" height="52" rx="12" class="c3"/><image x="993" y="45" width="150" height="33.5" xlink:href="data:image/png;base64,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"/></a>
+<text x="40" y="100" class="c4 D">ccc-plugin</text>
+<text x="1160" y="110" class="c5">8 modules · 3 layers · 8 flows</text>
+<text x="40" y="136" class="c6">The plugin protocol: find, install from releases, run and talk to ccc-&lt;name&gt; programs.</text>
+<text x="40" y="166" class="c7">USED BY</text>
+<rect x="114" y="149" width="124" height="26" rx="13" class="c8"/><text x="125" y="166" class="c9 M">plugins/agents</text>
+<rect x="246" y="149" width="110" height="26" rx="13" class="c8"/><text x="257" y="166" class="c9 M">plugins/edit</text>
+<rect x="364" y="149" width="124" height="26" rx="13" class="c8"/><text x="375" y="166" class="c9 M">plugins/replay</text>
+<rect x="497" y="149" width="124" height="26" rx="13" class="c8"/><text x="508" y="166" class="c9 M">plugins/server</text>
+<rect x="629" y="149" width="103" height="26" rx="13" class="c8"/><text x="640" y="166" class="c9 M">plugins/vis</text>
+<rect x="740" y="149" width="139" height="26" rx="13" class="c8"/><text x="751" y="166" class="c9 M">src (ccc binary)</text>
+<path d="M600 185V207" class="ca"/>
+<polygon points="600,213 595.8,207 604.2,207" class="cb"/>
+<text x="610" y="204" class="cc">calls into</text>
+<rect x="40" y="215" width="1120" height="826" rx="12" class="c8"/>
+<rect x="50" y="237" width="1100" height="218" rx="10" class="cd"/>
+<rect x="50" y="251" width="4" height="190" rx="2" class="ce"/>
+<circle cx="80" cy="267" r="12" class="ce"/>
+<text x="80" y="272" class="cf">1</text>
+<text x="68" y="299" class="c10 D">ENTRY POINTS</text>
+<text x="68" y="316" class="c10 D">(HOST &amp;</text>
+<text x="68" y="333" class="c10 D">PLUGIN)</text>
+<rect x="50" y="545" width="1100" height="218" rx="10" class="c11"/>
+<rect x="50" y="559" width="4" height="190" rx="2" class="c12"/>
+<circle cx="80" cy="575" r="12" class="c12"/>
+<text x="80" y="580" class="cf">2</text>
+<text x="68" y="607" class="c13 D">FINDING</text>
+<text x="68" y="624" class="c13 D">PLUGINS</text>
+<rect x="50" y="801" width="1100" height="218" rx="10" class="c14"/>
+<rect x="50" y="815" width="4" height="190" rx="2" class="c15"/>
+<circle cx="80" cy="831" r="12" class="c15"/>
+<text x="80" y="836" class="cf">3</text>
+<text x="68" y="863" class="c16 D">SHARED</text>
+<text x="68" y="880" class="c16 D">PROTOCOL &amp;</text>
+<text x="68" y="897" class="c16 D">PAYLOADS</text>
+<path d="M378 439L378 478Q378 487 387 487L502 487Q511 487 511 496L511 553" class="c17"/>
+<polygon points="511.3,560 506.4,553 516.2,553" class="ce"/>
+<circle cx="378" cy="439" r="3" class="c18"/>
+<path d="M408 439L408 530Q408 539 417 539L817 539Q824 539 824 546L824 553" class="c17"/>
+<polygon points="823.7,560 818.8,553 828.6,553" class="ce"/>
+<circle cx="408" cy="439" r="3" class="c18"/>
+<path d="M348 439L348 452Q348 461 348 470L348 760Q348 769 348 778L348 809" class="c17"/>
+<polygon points="347.7,816 342.8,809 352.6,809" class="ce"/>
+<circle cx="348" cy="439" r="3" class="c18"/>
+<path d="M675 439L675 452Q675 461 666 461L550 461Q541 461 541 470L541 553" class="c17"/>
+<polygon points="541.3,560 536.4,553 546.2,553" class="ce"/>
+<circle cx="675" cy="439" r="3" class="c18"/>
+<path d="M645 439L645 504Q645 513 636 513L391 513Q382 513 382 522L382 786Q382 795 391 795L401 795Q408 795 408 802L408 809" class="c17"/>
+<polygon points="407.7,816 402.8,809 412.6,809" class="ce"/>
+<circle cx="645" cy="439" r="3" class="c18"/>
+<path d="M705 439L705 452Q705 461 714 461L965 461Q972 461 972 454L972 447" class="c17"/>
+<polygon points="972.3,440 967.4,447 977.2,447" class="ce"/>
+<circle cx="705" cy="439" r="3" class="c18"/>
+<path d="M541 747L541 760Q541 769 550 769L817 769Q824 769 824 762L824 755" class="c1b"/>
+<polygon points="823.7,748 818.8,755 828.6,755" class="c12"/>
+<circle cx="541" cy="747" r="3" class="c1c"/>
+<path d="M511 747L511 760Q511 769 502 769L387 769Q378 769 378 778L378 809" class="c1b"/>
+<polygon points="377.7,816 372.8,809 382.6,809" class="c12"/>
+<circle cx="511" cy="747" r="3" class="c1c"/>
+<rect x="242" y="255" width="271" height="186" rx="12" class="c1e"/>
+<rect x="242" y="253" width="271" height="186" rx="12" class="c8"/>
+<path d="M244.4 257A12.5 12.5 0 0 1 254 252.5H501A12.5 12.5 0 0 1 510.6 257Z" class="ce"/>
+<text x="256" y="285" class="c1f">release</text>
+<text x="256" y="303" class="c20 M">src/release.rs</text>
+<text x="256" y="328" class="c21">Adds and removes plugins from a</text>
+<text x="256" y="345" class="c21">release, checksum-verified</text>
+<rect x="256" y="355" width="56" height="20" rx="10" class="c0"/>
+<text x="264" y="369" class="c22 M">fn add</text>
+<rect x="256" y="379" width="76" height="20" rx="10" class="c0"/>
+<text x="264" y="393" class="c22 M">fn remove</text>
+<rect x="256" y="403" width="90" height="20" rx="10" class="c0"/>
+<text x="264" y="417" class="c22 M">fn manifest</text>
+<rect x="539" y="255" width="271" height="186" rx="12" class="c1e"/>
+<rect x="539" y="253" width="271" height="186" rx="12" class="c8"/>
+<path d="M541.4 257A12.5 12.5 0 0 1 551 252.5H798A12.5 12.5 0 0 1 807.6 257Z" class="ce"/>
+<text x="553" y="285" class="c1f">link</text>
+<text x="553" y="303" class="c20 M">src/link.rs</text>
+<text x="553" y="328" class="c21">Host side: starts plugins and calls</text>
+<text x="553" y="345" class="c21">them over JSON lines</text>
+<rect x="553" y="355" width="103" height="20" rx="10" class="c0"/>
+<text x="561" y="369" class="c22 M">struct Hosted</text>
+<rect x="553" y="379" width="90" height="20" rx="10" class="c0"/>
+<text x="561" y="393" class="c22 M">struct Link</text>
+<rect x="553" y="403" width="97" height="20" rx="10" class="c0"/>
+<text x="561" y="417" class="c22 M">struct Fault</text>
+<rect x="837" y="255" width="271" height="186" rx="12" class="c1e"/>
+<rect x="837" y="253" width="271" height="186" rx="12" class="c8"/>
+<path d="M839.4 257A12.5 12.5 0 0 1 849 252.5H1096A12.5 12.5 0 0 1 1105.6 257Z" class="ce"/>
+<text x="851" y="285" class="c1f">serve</text>
+<text x="851" y="303" class="c20 M">src/serve.rs</text>
+<text x="851" y="328" class="c21">Plugin side: main() and the JSON-lines</text>
+<text x="851" y="345" class="c21">call loop</text>
+<rect x="851" y="355" width="63" height="20" rx="10" class="c0"/>
+<text x="859" y="369" class="c22 M">fn main</text>
+<rect x="851" y="379" width="70" height="20" rx="10" class="c0"/>
+<text x="859" y="393" class="c22 M">fn serve</text>
+<rect x="851" y="403" width="110" height="20" rx="10" class="c0"/>
+<text x="859" y="417" class="c22 M">struct Globals</text>
+<rect x="391" y="563" width="271" height="186" rx="12" class="c1e"/>
+<rect x="391" y="561" width="271" height="186" rx="12" class="c8"/>
+<path d="M393.4 565A12.5 12.5 0 0 1 403 560.5H650A12.5 12.5 0 0 1 659.6 565Z" class="c12"/>
+<text x="405" y="593" class="c1f">place</text>
+<text x="405" y="611" class="c20 M">src/place.rs</text>
+<text x="405" y="636" class="c21">Finds plugins beside ccc or added;</text>
+<text x="405" y="653" class="c21">runs their commands</text>
+<rect x="405" y="663" width="76" height="20" rx="10" class="c23"/>
+<text x="413" y="677" class="c24 M">fn locate</text>
+<rect x="405" y="687" width="90" height="20" rx="10" class="c23"/>
+<text x="413" y="701" class="c24 M">fn provider</text>
+<rect x="405" y="711" width="97" height="20" rx="10" class="c23"/>
+<text x="413" y="725" class="c24 M">struct Found</text>
+<rect x="688" y="563" width="271" height="186" rx="12" class="c1e"/>
+<rect x="688" y="561" width="271" height="186" rx="12" class="c8"/>
+<path d="M690.4 565A12.5 12.5 0 0 1 700 560.5H947A12.5 12.5 0 0 1 956.6 565Z" class="c12"/>
+<text x="702" y="593" class="c1f">catalog</text>
+<text x="702" y="611" class="c20 M">src/catalog.rs</text>
+<text x="702" y="636" class="c21">Built-in list of release plugins and</text>
+<text x="702" y="653" class="c21">their commands</text>
+<rect x="702" y="663" width="103" height="20" rx="10" class="c23"/>
+<text x="710" y="677" class="c24 M">const PLUGINS</text>
+<rect x="702" y="687" width="110" height="20" rx="10" class="c23"/>
+<text x="710" y="701" class="c24 M">fn for_command</text>
+<rect x="242" y="819" width="271" height="186" rx="12" class="c1e"/>
+<rect x="242" y="817" width="271" height="186" rx="12" class="c8"/>
+<path d="M244.4 821A12.5 12.5 0 0 1 254 816.5H501A12.5 12.5 0 0 1 510.6 821Z" class="c15"/>
+<text x="256" y="849" class="c1f">lib</text>
+<text x="256" y="867" class="c20 M">src/lib.rs</text>
+<text x="256" y="892" class="c21">Protocol version, flags, env names and</text>
+<text x="256" y="909" class="c21">plugin Info</text>
+<rect x="256" y="919" width="90" height="20" rx="10" class="c25"/>
+<text x="264" y="933" class="c26 M">struct Info</text>
+<rect x="256" y="943" width="76" height="20" rx="10" class="c25"/>
+<text x="264" y="957" class="c26 M">const API</text>
+<rect x="256" y="967" width="83" height="20" rx="10" class="c25"/>
+<text x="264" y="981" class="c26 M">fn program</text>
+<rect x="539" y="819" width="271" height="186" rx="12" class="c1e"/>
+<rect x="539" y="817" width="271" height="186" rx="12" class="c8"/>
+<path d="M541.4 821A12.5 12.5 0 0 1 551 816.5H798A12.5 12.5 0 0 1 807.6 821Z" class="c15"/>
+<text x="553" y="849" class="c1f">page</text>
+<text x="553" y="867" class="c20 M">src/page.rs</text>
+<text x="553" y="892" class="c21">HTTP request/response shapes for</text>
+<text x="553" y="909" class="c21">plugin pages</text>
+<rect x="553" y="919" width="110" height="20" rx="10" class="c25"/>
+<text x="561" y="933" class="c26 M">struct Request</text>
+<rect x="553" y="943" width="90" height="20" rx="10" class="c25"/>
+<text x="561" y="957" class="c26 M">struct Page</text>
+<rect x="553" y="967" width="76" height="20" rx="10" class="c25"/>
+<text x="561" y="981" class="c26 M">enum Body</text>
+<rect x="837" y="819" width="271" height="186" rx="12" class="c1e"/>
+<rect x="837" y="817" width="271" height="186" rx="12" class="c8"/>
+<path d="M839.4 821A12.5 12.5 0 0 1 849 816.5H1096A12.5 12.5 0 0 1 1105.6 821Z" class="c15"/>
+<text x="851" y="849" class="c1f">tools</text>
+<text x="851" y="867" class="c20 M">src/tools.rs</text>
+<text x="851" y="892" class="c21">Builds MCP tool descriptions and</text>
+<text x="851" y="909" class="c21">answers</text>
+<rect x="851" y="919" width="63" height="20" rx="10" class="c25"/>
+<text x="859" y="933" class="c26 M">fn tool</text>
+<rect x="851" y="943" width="76" height="20" rx="10" class="c25"/>
+<text x="859" y="957" class="c26 M">fn answer</text>
+<rect x="397" y="477" width="95" height="20" rx="10" class="c19"/>
+<text x="444" y="491" class="c1a">plugin records</text>
+<rect x="572" y="529" width="87" height="20" rx="10" class="c19"/>
+<text x="616" y="543" class="c1a">plugin names</text>
+<rect x="306" y="451" width="84" height="20" rx="10" class="c19"/>
+<text x="348" y="465" class="c1a">API version</text>
+<rect x="554" y="451" width="108" height="20" rx="10" class="c19"/>
+<text x="608" y="465" class="c1a">locates program</text>
+<rect x="471" y="503" width="85" height="20" rx="10" class="c19"/>
+<text x="513" y="517" class="c1a">--ccc-serve</text>
+<rect x="778" y="451" width="122" height="20" rx="10" class="c19"/>
+<text x="839" y="465" class="c1a">in-process Handler</text>
+<rect x="623" y="759" width="119" height="20" rx="10" class="c1d"/>
+<text x="682" y="773" class="c1a">command to plugin</text>
+<rect x="410" y="759" width="68" height="20" rx="10" class="c1d"/>
+<text x="444" y="773" class="c1a">asks Info</text>
+<path d="M600 1041V1063" class="ca"/>
+<polygon points="600,1069 595.8,1063 604.2,1063" class="cb"/>
+<text x="610" y="1060" class="cc">builds on</text>
+<text x="40" y="1098" class="c7">DEPENDS ON</text>
+<rect x="138" y="1081" width="103" height="26" rx="13" class="c0"/><text x="149" y="1098" class="c27 M">crates/core</text>
+<rect x="249" y="1081" width="59" height="26" rx="13" class="c28"/><text x="260" y="1098" class="c29 M">serde</text>
+<rect x="315" y="1081" width="95" height="26" rx="13" class="c28"/><text x="326" y="1098" class="c29 M">serde_json</text>
+<rect x="418" y="1081" width="51" height="26" rx="13" class="c28"/><text x="429" y="1098" class="c29 M">sha2</text>
+<rect x="478" y="1081" width="66" height="26" rx="13" class="c28"/><text x="489" y="1098" class="c29 M">base64</text>
+<rect x="552" y="1081" width="51" height="26" rx="13" class="c28"/><text x="563" y="1098" class="c29 M">clap</text>
+<rect x="611" y="1081" width="66" height="26" rx="13" class="c28"/><text x="622" y="1098" class="c29 M">anyhow</text>
+<rect x="40" y="1133" width="1120" height="264" rx="12" class="c8"/>
+<text x="58" y="1163" class="c2a D">Touches the outside world</text>
+<text x="328" y="1163" class="c2b">what this crate exposes, reads or writes</text>
+<rect x="58" y="1183" width="46" height="22" rx="11" class="c2c"/>
+<text x="81" y="1198" class="c2d">CLI</text>
+<text x="114" y="1198" class="c2e M">ccc add | remove &lt;plugin&gt;</text>
+<text x="336" y="1198" class="c2f">install / uninstall from a release</text>
+<rect x="58" y="1217" width="46" height="22" rx="11" class="c2c"/>
+<text x="81" y="1232" class="c2d">CLI</text>
+<text x="114" y="1232" class="c2e M">ccc plugins</text>
+<text x="223" y="1232" class="c2f">lists the plugins found</text>
+<rect x="58" y="1251" width="46" height="22" rx="11" class="c2c"/>
+<text x="81" y="1266" class="c2d">CLI</text>
+<text x="114" y="1266" class="c2e M">ccc &lt;plugin command&gt;</text>
+<text x="296" y="1266" class="c2f">provider() then Found::exec</text>
+<rect x="58" y="1285" width="46" height="22" rx="11" class="c2c"/>
+<text x="81" y="1300" class="c30">PROC</text>
+<text x="114" y="1300" class="c2e M">ccc-&lt;name&gt; --ccc-plugin</text>
+<text x="320" y="1300" class="c2f">plugin prints its Info JSON</text>
+<rect x="58" y="1319" width="46" height="22" rx="11" class="c2c"/>
+<text x="81" y="1334" class="c30">PROC</text>
+<text x="114" y="1334" class="c2e M">ccc-&lt;name&gt; --ccc-serve</text>
+<text x="312" y="1334" class="c2f">JSON-lines calls on stdin/stdout</text>
+<rect x="58" y="1353" width="46" height="22" rx="11" class="c0"/>
+<text x="81" y="1368" class="c31">ENV</text>
+<text x="114" y="1368" class="c2e M">CCC_BIN, CCC_VERSION</text>
+<text x="296" y="1368" class="c2f">set on every plugin run</text>
+<rect x="610" y="1183" width="46" height="22" rx="11" class="c0"/>
+<text x="633" y="1198" class="c31">ENV</text>
+<text x="666" y="1198" class="c2e M">CCC_PLUGIN_DIR, CCC_PLUGINS_URL</text>
+<text x="937" y="1198" class="c2f">plugin dir / release mirror</text>
+<rect x="610" y="1217" width="46" height="22" rx="11" class="c25"/>
+<text x="633" y="1232" class="c32">FILE</text>
+<text x="666" y="1232" class="c2e M">&lt;data&gt;/ccc/plugins/ccc-&lt;name&gt;</text>
+<text x="920" y="1232" class="c2f">added program + record</text>
+<rect x="610" y="1251" width="46" height="22" rx="11" class="c23"/>
+<text x="633" y="1266" class="c33">NET</text>
+<text x="666" y="1266" class="c2e M">github.com/…/releases/plugins.json</text>
+<text x="961" y="1266" class="c2f">manifest, sha256-checked</text>
+<rect x="610" y="1285" width="46" height="22" rx="11" class="c23"/>
+<text x="633" y="1300" class="c33">HTTP</text>
+<text x="666" y="1300" class="c2e M">page::Request → page::Page</text>
+<text x="896" y="1300" class="c2f">pages served via the host</text>
+<rect x="610" y="1319" width="46" height="22" rx="11" class="c0"/>
+<text x="633" y="1334" class="c34">MCP</text>
+<text x="666" y="1334" class="c2e M">tools::tool / tools::answer</text>
+<text x="904" y="1334" class="c2f">tool listings and answers</text>
+<path d="M40 1421H74" class="c35"/>
+<circle cx="40" cy="1421" r="3" class="c18"/>
+<polygon points="80,1421 73,1416.1 73,1425.9" class="ce"/>
+<text x="90" y="1425" class="c2f">call or import seen in the ccc code map (coloured by the calling layer)</text>
+<text x="1160" y="1425" class="c36">generated 2026-12-03 from the ccc code map</text>
+</svg>

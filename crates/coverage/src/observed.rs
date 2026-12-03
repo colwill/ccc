@@ -1,5 +1,6 @@
 use crate::paths::path_str;
-use crate::coverage::{DefId, TestSite};
+use crate::conventions::is_test_code;
+use crate::coverage::{label_site, DefId, TestSite};
 use crate::languages::Language;
 use crate::model::{FileCache, Func};
 use anyhow::{bail, Context, Result};
@@ -139,11 +140,14 @@ struct FuncIn {
 #[derive(Debug, Clone)]
 pub struct Fixture {
     pub name: String,
+    // the map's path for its file, however the record wrote it - else the record's own path, a file this
+    // repository does not hold, which no command here runs
     pub file: Option<String>,
     // where the map defines it - 0 when the map does not hold the fixture, or holds more than one of its name
     pub line: usize,
     // the type the map's definition of it is a method of - a test class a runner wants in its id
     pub owner: Option<String>,
+    // the language of the file the map holds it in, else the one the record gives
     pub language: Option<String>,
     pub kind: Kind,
     // the longest any record gave it
@@ -427,22 +431,30 @@ fn tie(root: &Path, caches: &[FileCache], records: &[Record], out: &mut Observed
     let mut per_run: BTreeMap<(DefId, usize, Option<&str>), u64> = BTreeMap::new();
     for r in records {
         let fx = &r.fixture;
-        let key = (fx.language.as_deref(), fx.file.as_deref(), fx.name.as_str());
+        // the map's file the fixture is in, found as a record's paths are - a CI checkout's absolute path by its
+        // tail. `None` for one recorded without a file, or in a file this repository does not hold.
+        let held = fx.file.as_deref().and_then(|f| *located.entry(f).or_insert_with(|| locate(&by_path, f)));
+        // one fixture per test: records naming its file another way, or leaving out its language, are the same one
+        let key = match held {
+            Some(fi) => (Some(paths[fi].as_str()), None, fx.name.as_str()),
+            None => (fx.file.as_deref(), fx.language.as_deref(), fx.name.as_str()),
+        };
         let at = *keys.entry(key).or_insert_with(|| {
-            // the map's definition of the fixture - only when exactly one answers to its name
-            let def = fx.file.as_deref().and_then(|f| by_path.get(f)).and_then(|&i| {
-                let mut named = caches[i].funcs.iter().filter(|f| f.name == fx.name);
-                match (named.next(), named.next()) {
-                    (Some(one), None) => Some(one),
-                    _ => None,
+            // where the map holds the file, the fixture is the test the source shows there: the map's language,
+            // and its line and class where the name picks out one test - so the two are one test, not two
+            let (file, language, (line, owner)) = match held {
+                Some(fi) => {
+                    let c = &caches[fi];
+                    (Some(paths[fi].clone()), Some(c.language.as_str().to_string()), pin(c, &paths[fi], &fx.name))
                 }
-            });
+                None => (fx.file.clone(), fx.language.clone(), (0, None)),
+            };
             out.fixtures.push(Fixture {
                 name: fx.name.clone(),
-                file: fx.file.clone(),
-                line: def.map_or(0, |f| f.line),
-                owner: def.and_then(|f| f.owner.clone()),
-                language: fx.language.clone(),
+                file,
+                line,
+                owner,
+                language,
                 kind: fx.kind,
                 duration_ms: None,
                 runs: BTreeSet::new(),
@@ -496,6 +508,21 @@ fn tie(root: &Path, caches: &[FileCache], records: &[Record], out: &mut Observed
     for ((def, at, _), n) in per_run {
         let most = out.calls.entry((def, at)).or_default();
         *most = (*most).max(n);
+    }
+}
+
+// Where the map defines a fixture's test in the file it holds, placed as the source's own reading places it: the
+// test registered under its title (`it("charges")`, a catch2 `TEST_CASE`), else the one test function of its
+// name. A name several definitions answer to - one method name in two classes, which a probe naming a test
+// without its class cannot tell apart - pins none of them: `(0, None)`.
+fn pin(c: &FileCache, path: &str, name: &str) -> (usize, Option<String>) {
+    if c.labels.iter().any(|l| l.name == name) {
+        return (label_site(c, path, name, 0).line, None);
+    }
+    let mut named = c.funcs.iter().filter(|f| f.name == name && is_test_code(path, f.test_ctx, &f.name));
+    match (named.next(), named.next()) {
+        (Some(one), None) => (one.line, one.owner.clone()),
+        _ => (0, None),
     }
 }
 
@@ -678,6 +705,56 @@ mod tests {
         ]);
         assert!(o.ran.is_empty());
         assert_eq!(o.unmatched, 1);
+    }
+
+    fn sites(o: &Observed) -> Vec<TestSite> {
+        o.fixtures.iter().map(Fixture::site).collect()
+    }
+
+    fn test(name: &str, file: &str, line: usize, language: &'static str, owner: Option<&str>) -> TestSite {
+        TestSite { name: name.into(), file: file.into(), line, language, owner: owner.map(Into::into) }
+    }
+
+    #[test]
+    fn a_fixture_whose_file_the_map_holds_is_the_test_the_source_shows_there() {
+        let (dir, caches) = project("pin", &[
+            ("tests/test_api.py", "class TestRefund:\n    def test_full(self):\n        pass\n"),
+            ("web/billing.test.js", "describe(\"billing\", () => {\n  it(\"charges\", () => {\n    charge(1);\n  });\n});\n"),
+        ]);
+        let o = observed(&dir.0, &caches, &[
+            // a CI checkout's absolute path, and no language
+            r#"{"schema":"ccc-observed/1","fixture":{"name":"test_full","kind":"unit","file":"/builds/acme/svc/tests/test_api.py"},"files":[]}"#,
+            // the node probe calls a .js test file's language typescript
+            r#"{"schema":"ccc-observed/1","fixture":{"name":"it(\"charges\")","kind":"unit","file":"web/billing.test.js","language":"typescript"},"files":[]}"#,
+            // the first test again, by its relative path
+            r#"{"schema":"ccc-observed/1","fixture":{"name":"test_full","kind":"unit","file":"tests/test_api.py","language":"python"},"files":[]}"#,
+        ]);
+        let (fi, ki) = def(&caches, "tests/test_api.py", "test_full");
+        let full = caches[fi].funcs[ki].line;
+        assert_eq!(sites(&o), [
+            test("test_full", "tests/test_api.py", full, "python", Some("TestRefund")),
+            // at the line registering it, as the source's own reading of a registered test places it
+            test("it(\"charges\")", "web/billing.test.js", 2, "javascript", None),
+        ]);
+    }
+
+    #[test]
+    fn a_fixture_the_map_cannot_pin_says_so_and_one_it_does_not_hold_keeps_its_record() {
+        let (dir, caches) = project("unpinned", &[
+            ("tests/test_api.py", "class TestA:\n    def test_full(self):\n        pass\n\n\nclass TestB:\n    def test_full(self):\n        pass\n"),
+        ]);
+        let o = observed(&dir.0, &caches, &[
+            // the python probe names a method without its class: this is either test
+            r#"{"schema":"ccc-observed/1","fixture":{"name":"test_full","kind":"unit","file":"tests/test_api.py"},"files":[]}"#,
+            // another repository's test, and one recorded without its file
+            r#"{"schema":"ccc-observed/1","fixture":{"name":"test_refund","kind":"contract","file":"payments/tests/test_refund.py","language":"python"},"files":[]}"#,
+            r#"{"schema":"ccc-observed/1","fixture":{"name":"TestSmoke","kind":"smoke","language":"go"},"files":[]}"#,
+        ]);
+        assert_eq!(sites(&o), [
+            test("test_full", "tests/test_api.py", 0, "python", None),
+            test("test_refund", "payments/tests/test_refund.py", 0, "python", None),
+            test("TestSmoke", "", 0, "go", None),
+        ]);
     }
 
     #[test]

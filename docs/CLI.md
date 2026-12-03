@@ -289,7 +289,7 @@ A changed test reruns itself, triggers no other test and is never a gap: it is w
 - `dotnet test` on the project, by fully qualified name
 - `ctest` by registered name, and `zig test` and `odin test`
 
-Every argument is shell-quoted and every name escaped for its runner. Where no runner selects a test by name, `command` is `null` and `reason` says why. That covers C, and a package that names several runners.
+Every argument is shell-quoted and every name escaped for its runner. Where no runner selects a test by name, `command` is `null` and `reason` says why. That covers C, a package that names several runners, and a recorded test whose file this repository doesn't hold.
 
 ```sh
 ccc insights [PATH] [--base REF]
@@ -323,6 +323,8 @@ Each line of a record file is one JSON object, `ccc-observed/1`: one fixture, as
 ```
 
 - `fixture.name` is what the test runner selects it by. `kind` is `unit`, `contract`, `interop`, `integration`, `smoke` or `load`.
+- `fixture.file` is found the way `files[].path` is. When the map holds that file, the fixture is the test the source shows there, so the two are one test in every list. It takes the map's language, and its line and class: the test registered under its title (`it("charges")`), else the one test function of its name. A name several definitions in the file share, such as one method name in two classes, pins none of them. Its pytest command then runs the whole file.
+- A fixture with no `file`, or a file this repository doesn't hold, still counts as coverage. That covers another repository's test, and one removed since the recording. Its `commands` entry is `null`, with a `reason` naming the file.
 - `files[].path` is relative to the repository root. An absolute path is matched by its tail, so a CI checkout's paths work. A relative path the map doesn't hold belongs to another repository, and is counted as unmatched.
 - A function is matched by name, then by owner, then by the nearest line, so a recording keeps matching after the code moves. A probe that sees lines rather than functions can send `"lines": [[start, end], ...]` instead. Those are used only while the file is unchanged since `service.commit`.
 - `calls` is how many times the fixture ran the function in that process. It is optional. A function listed without it still counts as run, just without a count. The counts from every service in one `run` are added together. When a fixture appears in several runs, ccc keeps its highest total, so a rerun doesn't double it.

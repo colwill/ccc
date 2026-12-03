@@ -1,0 +1,217 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="1417" viewBox="0 0 1200 1417" role="img" aria-labelledby="t d"><title id="t">ccc-deps architecture</title><desc id="d">Resolves lockfiles to exact packages, checks them against OSV advisories, and reports a branch's dependency delta.</desc><rect x="0" y="0" width="1200" height="1417" class="c3a"/><rect x="1" y="1" width="1198" height="1415" rx="20" class="c3b"/>
+<style>@import url('https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,800;0,900;1,800;1,900&amp;display=swap');text{font-family:ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji'}.M{font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace}.D{font-family:Montserrat, ui-sans-serif, system-ui, sans-serif}.c0{fill:#E0ECEB}.c1{font-size:11px;font-weight:600;fill:#36726F}.c2{font-size:13px;font-weight:500;fill:#737373}.c3{fill:#254346}.c4{font-size:32px;font-weight:800;fill:#0A0A0A}.c5{font-size:12.5px;font-weight:500;fill:#737373;text-anchor:end}.c6{font-size:16px;font-weight:400;fill:#525252}.c7{font-size:12px;font-weight:600;fill:#737373;letter-spacing:0.4px}.c8{fill:#FFFFFF;stroke:#E5E5E5;stroke-width:1}.c9{font-size:12px;font-weight:500;fill:#404040}.ca{fill:none;stroke:#A3A3A3;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:4 4}.cb{fill:#A3A3A3}.cc{font-size:11px;font-weight:500;fill:#737373}.cd{fill:#F0F6F5}.ce{fill:#36726F}.cf{font-size:12.5px;font-weight:700;fill:#FFFFFF;text-anchor:middle}.c10{font-size:12px;font-weight:800;fill:#254346;font-style:italic}.c11{fill:#F1F2F7}.c12{fill:#52577A}.c13{font-size:12px;font-weight:800;fill:#292B3D;font-style:italic}.c14{fill:#F7F2F5}.c15{fill:#72435E}.c16{font-size:12px;font-weight:800;fill:#432C3D;font-style:italic}.c17{fill:none;stroke:#36726F;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;opacity:0.9}.c18{fill:#FFFFFF;stroke:#36726F;stroke-width:1.6}.c19{fill:#FFFFFF;stroke:#36726F;stroke-width:1.2}.c1a{font-size:11px;font-weight:600;fill:#404040;text-anchor:middle}.c1b{fill:none;stroke:#52577A;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;opacity:0.9}.c1c{fill:#FFFFFF;stroke:#52577A;stroke-width:1.6}.c1d{fill:#FFFFFF;stroke:#52577A;stroke-width:1.2}.c1e{fill:none;stroke:#72435E;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;opacity:0.9}.c1f{fill:#FFFFFF;stroke:#72435E;stroke-width:1.6}.c20{fill:#FFFFFF;stroke:#72435E;stroke-width:1.2}.c21{fill:#000000;opacity:0.05}.c22{font-size:15px;font-weight:600;fill:#0A0A0A}.c23{font-size:11px;font-weight:500;fill:#A3A3A3}.c24{font-size:12.5px;font-weight:400;fill:#525252}.c25{font-size:11px;font-weight:500;fill:#36726F}.c26{fill:#E0E2EC}.c27{font-size:11px;font-weight:500;fill:#52577A}.c28{fill:#ECE3E8}.c29{font-size:11px;font-weight:500;fill:#72435E}.c2a{font-size:12px;font-weight:500;fill:#36726F}.c2b{fill:#F5F5F5;stroke:#E5E5E5;stroke-width:1}.c2c{font-size:12px;font-weight:500;fill:#525252}.c2d{font-size:16px;font-weight:800;fill:#0A0A0A}.c2e{font-size:12.5px;font-weight:400;fill:#737373}.c2f{fill:#F5F5F5}.c30{font-size:10px;font-weight:700;fill:#262626;text-anchor:middle;letter-spacing:0.6px}.c31{font-size:12.5px;font-weight:600;fill:#0A0A0A}.c32{font-size:12px;font-weight:400;fill:#737373}.c33{font-size:10px;font-weight:700;fill:#36726F;text-anchor:middle;letter-spacing:0.6px}.c34{font-size:10px;font-weight:700;fill:#52577A;text-anchor:middle;letter-spacing:0.6px}.c35{font-size:10px;font-weight:700;fill:#525252;text-anchor:middle;letter-spacing:0.6px}.c36{font-size:10px;font-weight:700;fill:#432C3D;text-anchor:middle;letter-spacing:0.6px}.c37{font-size:10px;font-weight:700;fill:#72435E;text-anchor:middle;letter-spacing:0.6px}.c38{fill:none;stroke:#36726F;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.c39{font-size:12px;font-weight:400;fill:#A3A3A3;text-anchor:end}.c3a{fill:#FAFAFA}.c3b{fill:none;stroke:#E5E5E5;stroke-width:1}</style>
+<rect x="40" y="40" width="60" height="22" rx="11" class="c0"/><text x="51" y="55" class="c1">CRATE</text>
+<text x="112" y="56" class="c2 M">crates/deps/</text>
+<a xlink:href="https://runccc.dev"><title>RUN CCC</title><rect x="976" y="36" width="184" height="52" rx="12" class="c3"/><image x="993" y="45" width="150" height="33.5" xlink:href="data:image/png;base64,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"/></a>
+<text x="40" y="100" class="c4 D">ccc-deps</text>
+<text x="1160" y="110" class="c5">7 modules · 3 layers · 8 flows</text>
+<text x="40" y="136" class="c6">Resolves lockfiles to exact packages, checks them against OSV advisories, and reports a branch's dependency delta.</text>
+<text x="40" y="166" class="c7">USED BY</text>
+<rect x="114" y="149" width="124" height="26" rx="13" class="c8"/><text x="125" y="166" class="c9 M">crates/changes</text>
+<rect x="246" y="149" width="124" height="26" rx="13" class="c8"/><text x="257" y="166" class="c9 M">plugins/server</text>
+<rect x="379" y="149" width="139" height="26" rx="13" class="c8"/><text x="390" y="166" class="c9 M">src (ccc binary)</text>
+<path d="M600 185V207" class="ca"/>
+<polygon points="600,213 595.8,207 604.2,207" class="cb"/>
+<text x="610" y="204" class="cc">calls into</text>
+<rect x="40" y="215" width="1120" height="826" rx="12" class="c8"/>
+<rect x="50" y="237" width="1100" height="218" rx="10" class="cd"/>
+<rect x="50" y="251" width="4" height="190" rx="2" class="ce"/>
+<circle cx="80" cy="267" r="12" class="ce"/>
+<text x="80" y="272" class="cf">1</text>
+<text x="68" y="299" class="c10 D">ENTRY POINTS</text>
+<rect x="50" y="519" width="1100" height="218" rx="10" class="c11"/>
+<rect x="50" y="533" width="4" height="190" rx="2" class="c12"/>
+<circle cx="80" cy="549" r="12" class="c12"/>
+<text x="80" y="554" class="cf">2</text>
+<text x="68" y="581" class="c13 D">READ &amp;</text>
+<text x="68" y="598" class="c13 D">RESOLVE</text>
+<rect x="50" y="801" width="1100" height="218" rx="10" class="c14"/>
+<rect x="50" y="815" width="4" height="190" rx="2" class="c15"/>
+<circle cx="80" cy="831" r="12" class="c15"/>
+<text x="80" y="836" class="cf">3</text>
+<text x="68" y="863" class="c16 D">ADVISORIES &amp;</text>
+<text x="68" y="880" class="c16 D">PLACEMENT</text>
+<path d="M481 439L481 452Q481 461 472 461L387 461Q378 461 378 470L378 527" class="c17"/>
+<polygon points="377.7,534 372.8,527 382.6,527" class="ce"/>
+<circle cx="481" cy="439" r="3" class="c18"/>
+<path d="M541 439L541 452Q541 461 550 461L666 461Q675 461 675 470L675 527" class="c17"/>
+<polygon points="675,534 670.1,527 679.9,527" class="ce"/>
+<circle cx="541" cy="439" r="3" class="c18"/>
+<path d="M511 439L511 482Q511 487 517 487L517 487Q522 487 522 492L522 793Q522 795 524 795L524 795Q526 795 526 797L526 809" class="c17"/>
+<polygon points="526.3,816 521.4,809 531.2,809" class="ce"/>
+<circle cx="511" cy="439" r="3" class="c18"/>
+<path d="M571 439L571 504Q571 513 580 513L811 513Q820 513 820 522L820 786Q820 795 811 795L801 795Q794 795 794 802L794 809" class="c17"/>
+<polygon points="793.7,816 788.8,809 798.6,809" class="ce"/>
+<circle cx="571" cy="439" r="3" class="c18"/>
+<path d="M363 721L363 734Q363 743 372 743L653 743Q660 743 660 736L660 729" class="c1b"/>
+<polygon points="660,722 655.1,729 664.9,729" class="c12"/>
+<circle cx="363" cy="721" r="3" class="c1c"/>
+<path d="M393 721L393 760Q393 769 402 769L948 769Q957 769 957 760L957 729" class="c1b"/>
+<polygon points="957.3,722 952.4,729 962.2,729" class="c12"/>
+<circle cx="393" cy="721" r="3" class="c1c"/>
+<path d="M824 817L824 752Q824 743 815 743L697 743Q690 743 690 736L690 729" class="c1e"/>
+<polygon points="690,722 685.1,729 694.9,729" class="c15"/>
+<circle cx="824" cy="817" r="3" class="c1f"/>
+<path d="M854 817L854 752Q854 743 863 743L980 743Q987 743 987 736L987 729" class="c1e"/>
+<polygon points="987.3,722 982.4,729 992.2,729" class="c15"/>
+<circle cx="854" cy="817" r="3" class="c1f"/>
+<rect x="391" y="255" width="271" height="186" rx="12" class="c21"/>
+<rect x="391" y="253" width="271" height="186" rx="12" class="c8"/>
+<path d="M393.4 257A12.5 12.5 0 0 1 403 252.5H650A12.5 12.5 0 0 1 659.6 257Z" class="ce"/>
+<text x="405" y="285" class="c22">deps</text>
+<text x="405" y="303" class="c23 M">src/deps.rs</text>
+<text x="405" y="328" class="c24">Branch delta: added, removed,</text>
+<text x="405" y="345" class="c24">bumped, new advisories</text>
+<rect x="405" y="355" width="83" height="20" rx="10" class="c0"/>
+<text x="413" y="369" class="c25 M">fn analyse</text>
+<rect x="405" y="379" width="130" height="20" rx="10" class="c0"/>
+<text x="413" y="393" class="c25 M">struct DepsReport</text>
+<rect x="405" y="403" width="90" height="20" rx="10" class="c0"/>
+<text x="413" y="417" class="c25 M">fn markdown</text>
+<rect x="688" y="255" width="271" height="186" rx="12" class="c21"/>
+<rect x="688" y="253" width="271" height="186" rx="12" class="c8"/>
+<path d="M690.4 257A12.5 12.5 0 0 1 700 252.5H947A12.5 12.5 0 0 1 956.6 257Z" class="ce"/>
+<text x="702" y="285" class="c22">audit</text>
+<text x="702" y="303" class="c23 M">src/audit.rs</text>
+<text x="702" y="328" class="c24">Shared package and finding types;</text>
+<text x="702" y="345" class="c24">front door for ccc audit</text>
+<rect x="702" y="355" width="137" height="20" rx="10" class="c0"/>
+<text x="710" y="369" class="c25 M">struct AuditReport</text>
+<rect x="702" y="379" width="110" height="20" rx="10" class="c0"/>
+<text x="710" y="393" class="c25 M">struct Package</text>
+<rect x="702" y="403" width="110" height="20" rx="10" class="c0"/>
+<text x="710" y="417" class="c25 M">enum Ecosystem</text>
+<rect x="242" y="537" width="271" height="186" rx="12" class="c21"/>
+<rect x="242" y="535" width="271" height="186" rx="12" class="c8"/>
+<path d="M244.4 539A12.5 12.5 0 0 1 254 534.5H501A12.5 12.5 0 0 1 510.6 539Z" class="c12"/>
+<text x="256" y="567" class="c22">resolution</text>
+<text x="256" y="585" class="c23 M">src/audit/resolution.rs</text>
+<text x="256" y="610" class="c24">Turns every lockfile into exact</text>
+<text x="256" y="627" class="c24">packages; marks direct</text>
+<rect x="256" y="637" width="83" height="20" rx="10" class="c26"/>
+<text x="264" y="651" class="c27 M">fn resolve</text>
+<rect x="256" y="661" width="117" height="20" rx="10" class="c26"/>
+<text x="264" y="675" class="c27 M">fn resolve_with</text>
+<rect x="539" y="537" width="271" height="186" rx="12" class="c21"/>
+<rect x="539" y="535" width="271" height="186" rx="12" class="c8"/>
+<path d="M541.4 539A12.5 12.5 0 0 1 551 534.5H798A12.5 12.5 0 0 1 807.6 539Z" class="c12"/>
+<text x="553" y="567" class="c22">source</text>
+<text x="553" y="585" class="c23 M">src/audit/source.rs</text>
+<text x="553" y="610" class="c24">Reads lockfiles from disk or from a git</text>
+<text x="553" y="627" class="c24">commit</text>
+<rect x="553" y="637" width="97" height="20" rx="10" class="c26"/>
+<text x="561" y="651" class="c27 M">trait Source</text>
+<rect x="553" y="661" width="123" height="20" rx="10" class="c26"/>
+<text x="561" y="675" class="c27 M">struct GitSource</text>
+<rect x="553" y="685" width="130" height="20" rx="10" class="c26"/>
+<text x="561" y="699" class="c27 M">struct DiskSource</text>
+<rect x="837" y="537" width="271" height="186" rx="12" class="c21"/>
+<rect x="837" y="535" width="271" height="186" rx="12" class="c8"/>
+<path d="M839.4 539A12.5 12.5 0 0 1 849 534.5H1096A12.5 12.5 0 0 1 1105.6 539Z" class="c12"/>
+<text x="851" y="567" class="c22">lockfiles</text>
+<text x="851" y="585" class="c23 M">src/audit/lockfiles.rs</text>
+<text x="851" y="610" class="c24">One parser per lockfile format</text>
+<rect x="851" y="620" width="137" height="20" rx="10" class="c26"/>
+<text x="859" y="634" class="c27 M">fn parse_toml_lock</text>
+<rect x="851" y="644" width="157" height="20" rx="10" class="c26"/>
+<text x="859" y="658" class="c27 M">fn parse_package_lock</text>
+<rect x="851" y="668" width="117" height="20" rx="10" class="c26"/>
+<text x="859" y="682" class="c27 M">fn parse_go_sum</text>
+<rect x="391" y="819" width="271" height="186" rx="12" class="c21"/>
+<rect x="391" y="817" width="271" height="186" rx="12" class="c8"/>
+<path d="M393.4 821A12.5 12.5 0 0 1 403 816.5H650A12.5 12.5 0 0 1 659.6 821Z" class="c15"/>
+<text x="405" y="849" class="c22">osv</text>
+<text x="405" y="867" class="c23 M">src/audit/osv.rs</text>
+<text x="405" y="892" class="c24">Queries OSV for advisories; scores</text>
+<text x="405" y="909" class="c24">CVSS severity</text>
+<rect x="405" y="919" width="76" height="20" rx="10" class="c28"/>
+<text x="413" y="933" class="c29 M">fn assess</text>
+<rect x="405" y="943" width="97" height="20" rx="10" class="c28"/>
+<text x="413" y="957" class="c29 M">fn query_osv</text>
+<rect x="405" y="967" width="117" height="20" rx="10" class="c28"/>
+<text x="413" y="981" class="c29 M">fn cvss_v3_band</text>
+<rect x="688" y="819" width="271" height="186" rx="12" class="c21"/>
+<rect x="688" y="817" width="271" height="186" rx="12" class="c8"/>
+<path d="M690.4 821A12.5 12.5 0 0 1 700 816.5H947A12.5 12.5 0 0 1 956.6 821Z" class="c15"/>
+<text x="702" y="849" class="c22">attribution</text>
+<text x="702" y="867" class="c23 M">src/audit/attribution.rs</text>
+<text x="702" y="892" class="c24">Finds the manifest line that declares</text>
+<text x="702" y="909" class="c24">each package</text>
+<rect x="702" y="919" width="110" height="20" rx="10" class="c28"/>
+<text x="710" y="933" class="c29 M">struct Locator</text>
+<rect x="702" y="943" width="76" height="20" rx="10" class="c28"/>
+<text x="710" y="957" class="c29 M">fn locate</text>
+<rect x="384" y="451" width="92" height="20" rx="10" class="c19"/>
+<text x="430" y="465" class="c1a">base and head</text>
+<rect x="571" y="451" width="74" height="20" rx="10" class="c19"/>
+<text x="608" y="465" class="c1a">git or disk</text>
+<rect x="461" y="477" width="111" height="20" rx="10" class="c19"/>
+<text x="517" y="491" class="c1a">changed versions</text>
+<rect x="638" y="503" width="116" height="20" rx="10" class="c19"/>
+<text x="696" y="517" class="c1a">place in manifests</text>
+<rect x="469" y="733" width="86" height="20" rx="10" class="c1d"/>
+<text x="511" y="747" class="c1a">reads inputs</text>
+<rect x="624" y="759" width="102" height="20" rx="10" class="c1d"/>
+<text x="675" y="773" class="c1a">parses lockfiles</text>
+<rect x="704" y="733" width="105" height="20" rx="10" class="c20"/>
+<text x="757" y="747" class="c1a">reads manifests</text>
+<rect x="868" y="733" width="105" height="20" rx="10" class="c20"/>
+<text x="920" y="747" class="c1a">XML attributes</text>
+<path d="M600 1041V1063" class="ca"/>
+<polygon points="600,1069 595.8,1063 604.2,1063" class="cb"/>
+<text x="610" y="1060" class="cc">builds on</text>
+<text x="40" y="1098" class="c7">DEPENDS ON</text>
+<rect x="138" y="1081" width="103" height="26" rx="13" class="c0"/><text x="149" y="1098" class="c2a M">crates/core</text>
+<rect x="249" y="1081" width="66" height="26" rx="13" class="c2b"/><text x="260" y="1098" class="c2c M">anyhow</text>
+<rect x="322" y="1081" width="66" height="26" rx="13" class="c2b"/><text x="333" y="1098" class="c2c M">ignore</text>
+<rect x="396" y="1081" width="59" height="26" rx="13" class="c2b"/><text x="407" y="1098" class="c2c M">serde</text>
+<rect x="463" y="1081" width="95" height="26" rx="13" class="c2b"/><text x="474" y="1098" class="c2c M">serde_json</text>
+<rect x="40" y="1133" width="1120" height="230" rx="12" class="c8"/>
+<text x="58" y="1163" class="c2d D">Touches the outside world</text>
+<text x="328" y="1163" class="c2e">what this crate exposes, reads or writes</text>
+<rect x="58" y="1183" width="46" height="22" rx="11" class="c2f"/>
+<text x="81" y="1198" class="c30">CLI</text>
+<text x="114" y="1198" class="c31 M">ccc audit [--offline] [--dev]</text>
+<text x="368" y="1198" class="c32">resolve, assess, locate</text>
+<rect x="58" y="1217" width="46" height="22" rx="11" class="c2f"/>
+<text x="81" y="1232" class="c30">CLI</text>
+<text x="114" y="1232" class="c31 M">ccc deps · changes --fail-introduced</text>
+<text x="425" y="1232" class="c32">branch dependency delta</text>
+<rect x="58" y="1251" width="46" height="22" rx="11" class="c0"/>
+<text x="81" y="1266" class="c33">MCP</text>
+<text x="114" y="1266" class="c31 M">vulnerabilities · deps</text>
+<text x="312" y="1266" class="c32">served by plugins/server</text>
+<rect x="58" y="1285" width="46" height="22" rx="11" class="c26"/>
+<text x="81" y="1300" class="c34">HTTP</text>
+<text x="114" y="1300" class="c31 M">GET /vulnerabilities.json · /deps.json</text>
+<text x="441" y="1300" class="c32">via plugins/server</text>
+<rect x="58" y="1319" width="46" height="22" rx="11" class="c26"/>
+<text x="81" y="1334" class="c34">NET</text>
+<text x="114" y="1334" class="c31 M">api.osv.dev/v1/querybatch</text>
+<text x="336" y="1334" class="c32">advisories, 500 packages a batch</text>
+<rect x="610" y="1183" width="46" height="22" rx="11" class="c26"/>
+<text x="633" y="1198" class="c34">NET</text>
+<text x="666" y="1198" class="c31 M">api.osv.dev/v1/vulns/&lt;id&gt;</text>
+<text x="888" y="1198" class="c32">each advisory's details</text>
+<rect x="610" y="1217" width="46" height="22" rx="11" class="c2f"/>
+<text x="633" y="1232" class="c35">PROC</text>
+<text x="666" y="1232" class="c31 M">curl</text>
+<text x="718" y="1232" class="c32">OSV requests, 20 s timeout</text>
+<rect x="610" y="1251" width="46" height="22" rx="11" class="c28"/>
+<text x="633" y="1266" class="c36">GIT</text>
+<text x="666" y="1266" class="c31 M">git ls-tree · git show &lt;sha&gt;:&lt;path&gt;</text>
+<text x="969" y="1266" class="c32">lockfiles from a commit</text>
+<rect x="610" y="1285" width="46" height="22" rx="11" class="c28"/>
+<text x="633" y="1300" class="c37">FILE</text>
+<text x="666" y="1300" class="c31 M">11 lockfile formats (Cargo.lock, go.sum…)</text>
+<text x="1017" y="1300" class="c32">parsed to exact pa…</text>
+<rect x="610" y="1319" width="46" height="22" rx="11" class="c28"/>
+<text x="633" y="1334" class="c37">FILE</text>
+<text x="666" y="1334" class="c31 M">Cargo.toml, package.json, go.mod…</text>
+<text x="953" y="1334" class="c32">direct deps + declaring line</text>
+<path d="M40 1387H74" class="c38"/>
+<circle cx="40" cy="1387" r="3" class="c18"/>
+<polygon points="80,1387 73,1382.1 73,1391.9" class="ce"/>
+<text x="90" y="1391" class="c32">call or import seen in the ccc code map (coloured by the calling layer)</text>
+<text x="1160" y="1391" class="c39">generated 2026-12-03 from the ccc code map</text>
+</svg>

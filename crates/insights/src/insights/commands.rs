@@ -13,6 +13,17 @@ use std::path::Path;
 // why: a command that quietly selects nothing reads as a pass.
 pub(super) fn commands(root: &Path, caches: &[FileCache], tests: &[&TestSite]) -> Vec<Value> {
     let files: BTreeMap<String, &FileCache> = caches.iter().map(|c| (path_str(&c.rel_path), c)).collect();
+    // A command runs from the project its tests' files are in, so a test whose file the map does not hold - a
+    // recorded fixture of another repository's, one recorded without its file - is run where it lives.
+    let (here, elsewhere): (Vec<&TestSite>, Vec<&TestSite>) =
+        tests.iter().copied().partition(|t| files.contains_key(&t.file));
+    let mut out = by_runner(root, &files, &here);
+    out.extend(not_here(&elsewhere));
+    out
+}
+
+// one command per runner and project, for tests in files the map holds
+fn by_runner(root: &Path, files: &BTreeMap<String, &FileCache>, tests: &[&TestSite]) -> Vec<Value> {
     // one family per runner: a jest project's .ts and .tsx tests are one command
     let mut by_family: BTreeMap<&str, Vec<&TestSite>> = BTreeMap::new();
     for t in tests {
@@ -27,12 +38,12 @@ pub(super) fn commands(root: &Path, caches: &[FileCache], tests: &[&TestSite]) -
         tests.sort();
         tests.dedup();
         let found = match family {
-            "python" => pytest(root, &files, &tests),
+            "python" => pytest(root, files, &tests),
             "go" => go(root, &tests),
             "rust" => cargo(root, &tests),
             "node" => node(root, &tests),
             "cpp" => vec![ctest(&tests)],
-            "csharp" => dotnet(root, &files, &tests),
+            "csharp" => dotnet(root, files, &tests),
             "zig" => zig(&tests),
             "odin" => odin(&tests),
             "c" => vec![Command::none(
@@ -50,6 +61,29 @@ pub(super) fn commands(root: &Path, caches: &[FileCache], tests: &[&TestSite]) -
         }));
     }
     out
+}
+
+// No command for tests this repository does not hold: one entry per file, saying where they are
+fn not_here(tests: &[&TestSite]) -> Vec<Value> {
+    let mut by_file: BTreeMap<&str, BTreeSet<&TestSite>> = BTreeMap::new();
+    for t in tests {
+        by_file.entry(t.file.as_str()).or_default().insert(t);
+    }
+    by_file
+        .into_iter()
+        .map(|(file, tests)| {
+            let tests: Vec<&TestSite> = tests.into_iter().collect();
+            let reason = if file.is_empty() {
+                "recorded without its file: nothing says which project's runner would select it".to_string()
+            } else {
+                format!(
+                    "recorded in {file}, which this repository does not hold - another repository's test, or one \
+                     removed since the recording: run it where it lives"
+                )
+            };
+            Command::none(tests.len(), reason).json(&languages(&tests))
+        })
+        .collect()
 }
 
 // the languages of the tests one command selects, as one label
@@ -98,32 +132,61 @@ const PYTEST_ROOTS: &[&str] = &["pytest.ini", ".pytest.ini", "pyproject.toml", "
 
 // pytest node ids - `tests/test_api.py::TestRefund::test_full` - run from the project the tests are in
 fn pytest(root: &Path, files: &BTreeMap<String, &FileCache>, tests: &[&TestSite]) -> Vec<Command> {
-    let mut by_dir: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    // per project: its node ids - a bare path for a file run whole - how many tests they select, and whether a
+    // test the map could not place made its file one run whole
+    let mut by_dir: BTreeMap<String, (BTreeSet<String>, usize, bool)> = BTreeMap::new();
     for t in tests {
         let dir = nearest(root, &t.file, |d| PYTEST_ROOTS.iter().any(|f| d.join(f).is_file())).unwrap_or_default();
-        let mut id = rel_to(&dir, &t.file);
-        if let Some(owner) = &t.owner {
-            for class in owner_path(files.get(&t.file).copied(), owner, t.line) {
-                id.push_str("::");
-                id.push_str(&class);
-            }
-        }
-        id.push_str("::");
-        id.push_str(&t.name);
-        by_dir.entry(dir).or_default().insert(id);
+        let cache = files.get(&t.file).copied();
+        let file = rel_to(&dir, &t.file);
+        let placed = placed(cache, t);
+        let (ids, selects, whole) = by_dir.entry(dir).or_default();
+        ids.insert(if placed { node_id(cache, t, file) } else { file });
+        *selects += 1;
+        *whole |= !placed;
     }
     by_dir
         .into_iter()
-        .map(|(dir, ids)| {
-            let args: Vec<String> = ids.iter().map(|i| sh(i)).collect();
-            Command::run(
-                in_dir(&dir, format!("pytest {}", args.join(" "))),
-                ids.len(),
-                "node ids select exactly these tests, every parametrised case of each; it runs where the \
-                 project's pytest configuration is",
-            )
+        .map(|(dir, (ids, selects, whole))| {
+            // a file run whole runs every test in it
+            let args: Vec<String> = ids
+                .iter()
+                .filter(|i| i.split_once("::").map_or(true, |(file, _)| !ids.contains(file)))
+                .map(|i| sh(i))
+                .collect();
+            let mut caveat = String::from(
+                "node ids select exactly these tests, every parametrised case of each; it runs where the project's \
+                 pytest configuration is",
+            );
+            if whole {
+                caveat.push_str(
+                    "; a recorded test the map cannot place at one definition - a method name several classes of \
+                     its file share, the probe naming it without its class, or a name its file does not define, \
+                     such as a test its class inherits - runs with its whole file, which pytest collected it from",
+                );
+            }
+            Command::run(in_dir(&dir, format!("pytest {}", args.join(" "))), selects, &caveat)
         })
         .collect()
+}
+
+// Whether `t` sits at one definition of its file. A test the source shows always does; a recorded one does where
+// the map pinned it. Without the file's map there is nothing to say otherwise.
+fn placed(c: Option<&FileCache>, t: &TestSite) -> bool {
+    c.map_or(true, |c| c.funcs.iter().any(|f| f.name == t.name && f.line == t.line && f.owner == t.owner))
+}
+
+// `file::Outer::Inner::test_x`, the classes as the map nests them
+fn node_id(c: Option<&FileCache>, t: &TestSite, mut id: String) -> String {
+    if let Some(owner) = &t.owner {
+        for class in owner_path(c, owner, t.line) {
+            id.push_str("::");
+            id.push_str(&class);
+        }
+    }
+    id.push_str("::");
+    id.push_str(&t.name);
+    id
 }
 
 // `go test` per package - a test's name is unique only within its package - from the module it is in
@@ -595,9 +658,10 @@ mod tests {
         TestSite { name: name.into(), file: file.into(), line: 1, language, owner: owner.map(Into::into) }
     }
 
+    // the commands for tests whose files the map is taken to hold, without building one
     fn command(root: &Path, tests: &[TestSite]) -> Vec<Value> {
         let refs: Vec<&TestSite> = tests.iter().collect();
-        commands(root, &[], &refs)
+        by_runner(root, &BTreeMap::new(), &refs)
     }
 
     // a throwaway tree that goes with the value
@@ -657,6 +721,50 @@ mod tests {
                 "(cd svc && pytest tests/test_api.py::TestRefund::test_full tests/test_api.py::test_refund)",
             ]
         );
+    }
+
+    #[test]
+    fn a_recorded_test_the_map_cannot_place_runs_its_file_and_one_held_elsewhere_has_no_command() {
+        let dir = tree(
+            "held",
+            &[
+                ("pyproject.toml", "[tool.pytest.ini_options]\n"),
+                ("tests/test_api.py", "class TestA:\n    def test_full(self):\n        pass\n\n\nclass TestB:\n    def test_full(self):\n        pass\n\n\ndef test_one():\n    pass\n"),
+                ("tests/test_b.py", "from tests.base import Base\n\n\nclass TestC(Base):\n    pass\n\n\ndef test_c():\n    pass\n"),
+                ("tests/test_d.py", "class TestD:\n    def test_d(self):\n        pass\n"),
+            ],
+        );
+        let caches = crate::scan::build_caches(dir.path(), &crate::scan::collect_files(dir.path()).unwrap());
+        // a test the source shows, at the line and class the map gives it
+        let shown = |file: &str, name: &str| {
+            let c = caches.iter().find(|c| path_str(&c.rel_path) == file).unwrap();
+            let f = c.funcs.iter().find(|f| f.name == name).unwrap();
+            TestSite { name: name.into(), file: file.into(), line: f.line, language: "python", owner: f.owner.clone() }
+        };
+        // a recorded test the map did not pin
+        let recorded = |file: &str, name: &str, language| TestSite { name: name.into(), file: file.into(), line: 0, language, owner: None };
+        let tests = [
+            // a method name two classes share, recorded without its class - beside a test of the same file
+            recorded("tests/test_api.py", "test_full", "python"),
+            shown("tests/test_api.py", "test_one"),
+            // a name the file does not define - inherited from `Base` - beside one it does
+            recorded("tests/test_b.py", "test_inherited", "python"),
+            shown("tests/test_b.py", "test_c"),
+            shown("tests/test_d.py", "test_d"),
+            // another repository's test, and one recorded without its file
+            recorded("payments/tests/test_refund.py", "test_refund", "python"),
+            recorded("", "TestSmoke", "go"),
+        ];
+        let refs: Vec<&TestSite> = tests.iter().collect();
+        let v = commands(dir.path(), &caches, &refs);
+        assert_eq!(v.len(), 3, "{v:?}");
+        assert_eq!(v[0]["command"], "pytest tests/test_api.py tests/test_b.py tests/test_d.py::TestD::test_d");
+        assert_eq!(v[0]["selects"], 5);
+        assert!(v[0]["caveat"].as_str().unwrap().contains("whole file"), "{}", v[0]);
+        assert_eq!((&v[1]["command"], &v[1]["language"]), (&Value::Null, &json!("go")));
+        assert!(v[1]["reason"].as_str().unwrap().contains("without its file"), "{}", v[1]);
+        assert_eq!((&v[2]["command"], &v[2]["language"]), (&Value::Null, &json!("python")));
+        assert!(v[2]["reason"].as_str().unwrap().contains("payments/tests/test_refund.py"), "{}", v[2]);
     }
 
     #[test]
