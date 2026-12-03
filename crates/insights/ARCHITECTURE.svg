@@ -1,0 +1,248 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="1805" viewBox="0 0 1200 1805" role="img" aria-labelledby="t d"><title id="t">ccc-insights architecture</title><desc id="d">Derives hot paths, lints, services, complexity and the tests a change triggers from the code map.</desc><rect x="0" y="0" width="1200" height="1805" class="c3d"/><rect x="1" y="1" width="1198" height="1803" rx="20" class="c3e"/>
+<style>@import url('https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,800;0,900;1,800;1,900&amp;display=swap');text{font-family:ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji'}.M{font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace}.D{font-family:Montserrat, ui-sans-serif, system-ui, sans-serif}.c0{fill:#E0ECEB}.c1{font-size:11px;font-weight:600;fill:#36726F}.c2{font-size:13px;font-weight:500;fill:#737373}.c3{fill:#254346}.c4{font-size:32px;font-weight:800;fill:#0A0A0A}.c5{font-size:12.5px;font-weight:500;fill:#737373;text-anchor:end}.c6{font-size:16px;font-weight:400;fill:#525252}.c7{font-size:12px;font-weight:600;fill:#737373;letter-spacing:0.4px}.c8{fill:#FFFFFF;stroke:#E5E5E5;stroke-width:1}.c9{font-size:12px;font-weight:500;fill:#404040}.ca{fill:none;stroke:#A3A3A3;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:4 4}.cb{fill:#A3A3A3}.cc{font-size:11px;font-weight:500;fill:#737373}.cd{fill:#F0F6F5}.ce{fill:#36726F}.cf{font-size:12.5px;font-weight:700;fill:#FFFFFF;text-anchor:middle}.c10{font-size:12px;font-weight:800;fill:#254346;font-style:italic}.c11{fill:#F1F2F7}.c12{fill:#52577A}.c13{font-size:12px;font-weight:800;fill:#292B3D;font-style:italic}.c14{fill:#F7F2F5}.c15{fill:#72435E}.c16{font-size:12px;font-weight:800;fill:#432C3D;font-style:italic}.c17{fill:#F5F5F5}.c18{fill:#525252}.c19{font-size:12px;font-weight:800;fill:#262626;font-style:italic}.c1a{fill:none;stroke:#36726F;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;opacity:0.9}.c1b{fill:#FFFFFF;stroke:#36726F;stroke-width:1.6}.c1c{fill:#FFFFFF;stroke:#36726F;stroke-width:1.2}.c1d{font-size:11px;font-weight:600;fill:#404040;text-anchor:middle}.c1e{fill:none;stroke:#72435E;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;opacity:0.9}.c1f{fill:#FFFFFF;stroke:#72435E;stroke-width:1.6}.c20{fill:#FFFFFF;stroke:#72435E;stroke-width:1.2}.c21{fill:none;stroke:#52577A;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;opacity:0.9}.c22{fill:#FFFFFF;stroke:#52577A;stroke-width:1.6}.c23{fill:#FFFFFF;stroke:#52577A;stroke-width:1.2}.c24{fill:#000000;opacity:0.05}.c25{font-size:15px;font-weight:600;fill:#0A0A0A}.c26{font-size:11px;font-weight:500;fill:#A3A3A3}.c27{font-size:12.5px;font-weight:400;fill:#525252}.c28{font-size:11px;font-weight:500;fill:#36726F}.c29{fill:#E0E2EC}.c2a{font-size:11px;font-weight:500;fill:#52577A}.c2b{fill:#ECE3E8}.c2c{font-size:11px;font-weight:500;fill:#72435E}.c2d{font-size:11px;font-weight:500;fill:#525252}.c2e{font-size:12px;font-weight:500;fill:#36726F}.c2f{fill:#F5F5F5;stroke:#E5E5E5;stroke-width:1}.c30{font-size:12px;font-weight:500;fill:#525252}.c31{font-size:16px;font-weight:800;fill:#0A0A0A}.c32{font-size:12.5px;font-weight:400;fill:#737373}.c33{font-size:10px;font-weight:700;fill:#262626;text-anchor:middle;letter-spacing:0.6px}.c34{font-size:12.5px;font-weight:600;fill:#0A0A0A}.c35{font-size:12px;font-weight:400;fill:#737373}.c36{font-size:10px;font-weight:700;fill:#36726F;text-anchor:middle;letter-spacing:0.6px}.c37{font-size:10px;font-weight:700;fill:#52577A;text-anchor:middle;letter-spacing:0.6px}.c38{font-size:10px;font-weight:700;fill:#432C3D;text-anchor:middle;letter-spacing:0.6px}.c39{font-size:10px;font-weight:700;fill:#72435E;text-anchor:middle;letter-spacing:0.6px}.c3a{font-size:10px;font-weight:700;fill:#525252;text-anchor:middle;letter-spacing:0.6px}.c3b{fill:none;stroke:#36726F;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.c3c{font-size:12px;font-weight:400;fill:#A3A3A3;text-anchor:end}.c3d{fill:#FAFAFA}.c3e{fill:none;stroke:#E5E5E5;stroke-width:1}</style>
+<rect x="40" y="40" width="60" height="22" rx="11" class="c0"/><text x="51" y="55" class="c1">CRATE</text>
+<text x="112" y="56" class="c2 M">crates/insights/</text>
+<a xlink:href="https://runccc.dev"><title>RUN CCC</title><rect x="976" y="36" width="184" height="52" rx="12" class="c3"/><image x="993" y="45" width="150" height="33.5" xlink:href="data:image/png;base64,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"/></a>
+<text x="40" y="100" class="c4 D">ccc-insights</text>
+<text x="1160" y="110" class="c5">9 modules · 4 layers · 10 flows</text>
+<text x="40" y="136" class="c6">Derives hot paths, lints, services, complexity and the tests a change triggers from the code map.</text>
+<text x="40" y="166" class="c7">USED BY</text>
+<rect x="114" y="149" width="124" height="26" rx="13" class="c8"/><text x="125" y="166" class="c9 M">plugins/server</text>
+<rect x="246" y="149" width="103" height="26" rx="13" class="c8"/><text x="257" y="166" class="c9 M">plugins/vis</text>
+<rect x="357" y="149" width="139" height="26" rx="13" class="c8"/><text x="368" y="166" class="c9 M">src (ccc binary)</text>
+<path d="M600 185V207" class="ca"/>
+<polygon points="600,213 595.8,207 604.2,207" class="cb"/>
+<text x="610" y="204" class="cc">calls into</text>
+<rect x="40" y="215" width="1120" height="1214" rx="12" class="c8"/>
+<rect x="50" y="237" width="1100" height="218" rx="10" class="cd"/>
+<rect x="50" y="251" width="4" height="190" rx="2" class="ce"/>
+<circle cx="80" cy="267" r="12" class="ce"/>
+<text x="80" y="272" class="cf">1</text>
+<text x="68" y="299" class="c10 D">PAYLOAD</text>
+<text x="68" y="316" class="c10 D">ENTRY</text>
+<rect x="50" y="519" width="1100" height="376" rx="10" class="c11"/>
+<rect x="50" y="533" width="4" height="348" rx="2" class="c12"/>
+<circle cx="80" cy="549" r="12" class="c12"/>
+<text x="80" y="554" class="cf">2</text>
+<text x="68" y="581" class="c13 D">STRUCTURAL</text>
+<text x="68" y="598" class="c13 D">ANALYSES</text>
+<rect x="50" y="933" width="1100" height="218" rx="10" class="c14"/>
+<rect x="50" y="947" width="4" height="190" rx="2" class="c15"/>
+<circle cx="80" cy="963" r="12" class="c15"/>
+<text x="80" y="968" class="cf">3</text>
+<text x="68" y="995" class="c16 D">TEST</text>
+<text x="68" y="1012" class="c16 D">SELECTION</text>
+<rect x="50" y="1189" width="1100" height="218" rx="10" class="c17"/>
+<rect x="50" y="1203" width="4" height="190" rx="2" class="c18"/>
+<circle cx="80" cy="1219" r="12" class="c18"/>
+<text x="80" y="1224" class="cf">4</text>
+<text x="68" y="1251" class="c19 D">RUNNER</text>
+<text x="68" y="1268" class="c19 D">COMMANDS</text>
+<path d="M585 439L585 478Q585 487 576 487L387 487Q378 487 378 496L378 527" class="c1a"/>
+<polygon points="377.7,534 372.8,527 382.6,527" class="ce"/>
+<circle cx="585" cy="439" r="3" class="c1b"/>
+<path d="M675 439L675 478Q675 487 675 496L675 527" class="c1a"/>
+<polygon points="675,534 670.1,527 679.9,527" class="ce"/>
+<circle cx="675" cy="439" r="3" class="c1b"/>
+<path d="M765 439L765 478Q765 487 774 487L963 487Q972 487 972 496L972 527" class="c1a"/>
+<polygon points="972.3,534 967.4,527 977.2,527" class="ce"/>
+<circle cx="765" cy="439" r="3" class="c1b"/>
+<path d="M615 439L615 504Q615 513 606 513L539 513Q530 513 530 522L530 717Q530 719 528 719L528 719Q526 719 526 721L526 733" class="c1a"/>
+<polygon points="526.3,740 521.4,733 531.2,733" class="ce"/>
+<circle cx="615" cy="439" r="3" class="c1b"/>
+<path d="M705 439L705 452Q705 461 714 461L811 461Q820 461 820 470L820 717Q820 719 822 719L822 719Q824 719 824 721L824 733" class="c1a"/>
+<polygon points="823.7,740 818.8,733 828.6,733" class="ce"/>
+<circle cx="705" cy="439" r="3" class="c1b"/>
+<path d="M645 439L645 452Q645 461 636 461L242 461Q233 461 233 470L233 892Q233 901 242 901L517 901Q526 901 526 910L526 941" class="c1a"/>
+<polygon points="526.3,948 521.4,941 531.2,941" class="ce"/>
+<circle cx="645" cy="439" r="3" class="c1b"/>
+<path d="M735 439L735 504Q735 513 744 513L1108 513Q1117 513 1117 522L1117 918Q1117 927 1108 927L816 927Q809 927 809 934L809 941" class="c1a"/>
+<polygon points="808.7,948 803.8,941 813.6,941" class="ce"/>
+<circle cx="735" cy="439" r="3" class="c1b"/>
+<path d="M511 1135L511 1148Q511 1157 520 1157L666 1157Q675 1157 675 1166L675 1197" class="c1e"/>
+<polygon points="675,1204 670.1,1197 679.9,1197" class="c15"/>
+<circle cx="511" cy="1135" r="3" class="c1f"/>
+<path d="M541 1135L541 1174Q541 1183 550 1183L815 1183Q824 1183 824 1174L824 1143" class="c1e"/>
+<polygon points="823.7,1136 818.8,1143 828.6,1143" class="c15"/>
+<circle cx="541" cy="1135" r="3" class="c1f"/>
+<path d="M824 879L824 894Q824 901 831 901L831 901Q839 901 839 908L839 941" class="c21"/>
+<polygon points="838.7,948 833.8,941 843.6,941" class="c12"/>
+<circle cx="824" cy="879" r="3" class="c22"/>
+<rect x="539" y="255" width="271" height="186" rx="12" class="c24"/>
+<rect x="539" y="253" width="271" height="186" rx="12" class="c8"/>
+<path d="M541.4 257A12.5 12.5 0 0 1 551 252.5H798A12.5 12.5 0 0 1 807.6 257Z" class="ce"/>
+<text x="553" y="285" class="c25">insights</text>
+<text x="553" y="303" class="c26 M">src/insights.rs</text>
+<text x="553" y="328" class="c27">Builds the whole insights payload:</text>
+<text x="553" y="345" class="c27">graph, coverage, change set</text>
+<rect x="553" y="355" width="83" height="20" rx="10" class="c0"/>
+<text x="561" y="369" class="c28 M">fn analyse</text>
+<rect x="553" y="379" width="90" height="20" rx="10" class="c0"/>
+<text x="561" y="393" class="c28 M">fn insights</text>
+<rect x="553" y="403" width="97" height="20" rx="10" class="c0"/>
+<text x="561" y="417" class="c28 M">const SCHEMA</text>
+<rect x="242" y="537" width="271" height="162" rx="12" class="c24"/>
+<rect x="242" y="535" width="271" height="162" rx="12" class="c8"/>
+<path d="M244.4 539A12.5 12.5 0 0 1 254 534.5H501A12.5 12.5 0 0 1 510.6 539Z" class="c12"/>
+<text x="256" y="567" class="c25">hot</text>
+<text x="256" y="585" class="c26 M">src/insights/hot.rs</text>
+<text x="256" y="610" class="c27">Deepest call chains and recursion</text>
+<text x="256" y="627" class="c27">cycles</text>
+<rect x="256" y="637" width="130" height="20" rx="10" class="c29"/>
+<text x="264" y="651" class="c2a M">fn deepest_chains</text>
+<rect x="256" y="661" width="76" height="20" rx="10" class="c29"/>
+<text x="264" y="675" class="c2a M">fn cycles</text>
+<rect x="539" y="537" width="271" height="162" rx="12" class="c24"/>
+<rect x="539" y="535" width="271" height="162" rx="12" class="c8"/>
+<path d="M541.4 539A12.5 12.5 0 0 1 551 534.5H798A12.5 12.5 0 0 1 807.6 539Z" class="c12"/>
+<text x="553" y="567" class="c25">lint</text>
+<text x="553" y="585" class="c26 M">src/insights/lint.rs</text>
+<text x="553" y="610" class="c27">Syntax-level lint findings and their</text>
+<text x="553" y="627" class="c27">rule catalogue</text>
+<rect x="553" y="637" width="70" height="20" rx="10" class="c29"/>
+<text x="561" y="651" class="c2a M">fn lints</text>
+<rect x="553" y="661" width="130" height="20" rx="10" class="c29"/>
+<text x="561" y="675" class="c2a M">fn rule_catalogue</text>
+<rect x="837" y="537" width="271" height="162" rx="12" class="c24"/>
+<rect x="837" y="535" width="271" height="162" rx="12" class="c8"/>
+<path d="M839.4 539A12.5 12.5 0 0 1 849 534.5H1096A12.5 12.5 0 0 1 1105.6 539Z" class="c12"/>
+<text x="851" y="567" class="c25">service</text>
+<text x="851" y="585" class="c26 M">src/insights/service.rs</text>
+<text x="851" y="610" class="c27">Rolls the call graph up into a service</text>
+<text x="851" y="627" class="c27">map</text>
+<rect x="851" y="637" width="130" height="20" rx="10" class="c29"/>
+<text x="859" y="651" class="c2a M">struct ServiceCtx</text>
+<rect x="851" y="661" width="90" height="20" rx="10" class="c29"/>
+<text x="859" y="675" class="c2a M">fn services</text>
+<rect x="391" y="743" width="271" height="138" rx="12" class="c24"/>
+<rect x="391" y="741" width="271" height="138" rx="12" class="c8"/>
+<path d="M393.4 745A12.5 12.5 0 0 1 403 740.5H650A12.5 12.5 0 0 1 659.6 745Z" class="c12"/>
+<text x="405" y="773" class="c25">flame</text>
+<text x="405" y="791" class="c26 M">src/insights/flame.rs</text>
+<text x="405" y="816" class="c27">Static call tree expanded into</text>
+<text x="405" y="833" class="c27">flame-graph groups</text>
+<rect x="405" y="843" width="70" height="20" rx="10" class="c29"/>
+<text x="413" y="857" class="c2a M">fn flame</text>
+<rect x="688" y="743" width="271" height="138" rx="12" class="c24"/>
+<rect x="688" y="741" width="271" height="138" rx="12" class="c8"/>
+<path d="M690.4 745A12.5 12.5 0 0 1 700 740.5H947A12.5 12.5 0 0 1 956.6 745Z" class="c12"/>
+<text x="702" y="773" class="c25">complexity</text>
+<text x="702" y="791" class="c26 M">src/insights/complexity.rs</text>
+<text x="702" y="816" class="c27">Every function ranked by complexity</text>
+<text x="702" y="833" class="c27">band and arity</text>
+<rect x="702" y="843" width="143" height="20" rx="10" class="c29"/>
+<text x="710" y="857" class="c2a M">fn complexity_table</text>
+<rect x="391" y="951" width="271" height="186" rx="12" class="c24"/>
+<rect x="391" y="949" width="271" height="186" rx="12" class="c8"/>
+<path d="M393.4 953A12.5 12.5 0 0 1 403 948.5H650A12.5 12.5 0 0 1 659.6 953Z" class="c15"/>
+<text x="405" y="981" class="c25">triggers</text>
+<text x="405" y="999" class="c26 M">src/insights/triggers.rs</text>
+<text x="405" y="1024" class="c27">Tests a change requires, ranked by</text>
+<text x="405" y="1041" class="c27">call distance</text>
+<rect x="405" y="1051" width="123" height="20" rx="10" class="c2b"/>
+<text x="413" y="1065" class="c2c M">struct Triggered</text>
+<rect x="405" y="1075" width="123" height="20" rx="10" class="c2b"/>
+<text x="413" y="1089" class="c2c M">fn test_triggers</text>
+<rect x="405" y="1099" width="150" height="20" rx="10" class="c2b"/>
+<text x="413" y="1113" class="c2c M">fn observed_triggers</text>
+<rect x="688" y="951" width="271" height="186" rx="12" class="c24"/>
+<rect x="688" y="949" width="271" height="186" rx="12" class="c8"/>
+<path d="M690.4 953A12.5 12.5 0 0 1 700 948.5H947A12.5 12.5 0 0 1 956.6 953Z" class="c15"/>
+<text x="702" y="981" class="c25">targets</text>
+<text x="702" y="999" class="c26 M">src/insights/targets.rs</text>
+<text x="702" y="1024" class="c27">Recommends tests for uncovered</text>
+<text x="702" y="1041" class="c27">code, by test kind</text>
+<rect x="702" y="1051" width="117" height="20" rx="10" class="c2b"/>
+<text x="710" y="1065" class="c2c M">fn test_targets</text>
+<rect x="702" y="1075" width="143" height="20" rx="10" class="c2b"/>
+<text x="710" y="1089" class="c2c M">fn test_kind_rubric</text>
+<rect x="539" y="1207" width="271" height="186" rx="12" class="c24"/>
+<rect x="539" y="1205" width="271" height="186" rx="12" class="c8"/>
+<path d="M541.4 1209A12.5 12.5 0 0 1 551 1204.5H798A12.5 12.5 0 0 1 807.6 1209Z" class="c18"/>
+<text x="553" y="1237" class="c25">commands</text>
+<text x="553" y="1255" class="c26 M">src/insights/commands.rs</text>
+<text x="553" y="1280" class="c27">Shell commands that run exactly the</text>
+<text x="553" y="1297" class="c27">triggered tests</text>
+<rect x="553" y="1307" width="90" height="20" rx="10" class="c17"/>
+<text x="561" y="1321" class="c2d M">fn commands</text>
+<rect x="553" y="1331" width="90" height="20" rx="10" class="c17"/>
+<text x="561" y="1345" class="c2d M">enum Runner</text>
+<rect x="553" y="1355" width="97" height="20" rx="10" class="c17"/>
+<text x="561" y="1369" class="c2d M">fn by_runner</text>
+<rect x="435" y="477" width="93" height="20" rx="10" class="c1c"/>
+<text x="481" y="491" class="c1d">chains, cycles</text>
+<rect x="635" y="477" width="81" height="20" rx="10" class="c1c"/>
+<text x="675" y="491" class="c1d">lint findings</text>
+<rect x="827" y="477" width="83" height="20" rx="10" class="c1c"/>
+<text x="869" y="491" class="c1d">service map</text>
+<rect x="529" y="503" width="87" height="20" rx="10" class="c1c"/>
+<text x="573" y="517" class="c1d">flame groups</text>
+<rect x="724" y="451" width="77" height="20" rx="10" class="c1c"/>
+<text x="762" y="465" class="c1d">complexity</text>
+<rect x="387" y="451" width="104" height="20" rx="10" class="c1c"/>
+<text x="439" y="465" class="c1d">change to tests</text>
+<rect x="891" y="503" width="70" height="20" rx="10" class="c1c"/>
+<text x="926" y="517" class="c1d">test gaps</text>
+<rect x="536" y="1147" width="114" height="20" rx="10" class="c20"/>
+<text x="593" y="1161" class="c1d">runner commands</text>
+<rect x="630" y="1173" width="105" height="20" rx="10" class="c20"/>
+<text x="682" y="1187" class="c1d">cites target ids</text>
+<rect x="795" y="891" width="73" height="20" rx="10" class="c23"/>
+<text x="831" y="905" class="c1d">target ids</text>
+<path d="M600 1429V1451" class="ca"/>
+<polygon points="600,1457 595.8,1451 604.2,1451" class="cb"/>
+<text x="610" y="1448" class="cc">builds on</text>
+<text x="40" y="1486" class="c7">DEPENDS ON</text>
+<rect x="138" y="1469" width="124" height="26" rx="13" class="c0"/><text x="149" y="1486" class="c2e M">crates/changes</text>
+<rect x="270" y="1469" width="139" height="26" rx="13" class="c0"/><text x="281" y="1486" class="c2e M">crates/contracts</text>
+<rect x="418" y="1469" width="103" height="26" rx="13" class="c0"/><text x="429" y="1486" class="c2e M">crates/core</text>
+<rect x="528" y="1469" width="132" height="26" rx="13" class="c0"/><text x="539" y="1486" class="c2e M">crates/coverage</text>
+<rect x="668" y="1469" width="103" height="26" rx="13" class="c0"/><text x="679" y="1486" class="c2e M">crates/lang</text>
+<rect x="778" y="1469" width="95" height="26" rx="13" class="c0"/><text x="789" y="1486" class="c2e M">crates/map</text>
+<rect x="882" y="1469" width="95" height="26" rx="13" class="c2f"/><text x="893" y="1486" class="c30 M">serde_json</text>
+<rect x="985" y="1469" width="66" height="26" rx="13" class="c2f"/><text x="996" y="1486" class="c30 M">anyhow</text>
+<rect x="40" y="1521" width="1120" height="230" rx="12" class="c8"/>
+<text x="58" y="1551" class="c31 D">Touches the outside world</text>
+<text x="328" y="1551" class="c32">what this crate exposes, reads or writes</text>
+<rect x="58" y="1571" width="46" height="22" rx="11" class="c17"/>
+<text x="81" y="1586" class="c33">CLI</text>
+<text x="114" y="1586" class="c34 M">ccc insights [PATH] [--base REF]</text>
+<text x="393" y="1586" class="c35">prints ccc-insights/v1 JSON</text>
+<rect x="58" y="1605" width="46" height="22" rx="11" class="c0"/>
+<text x="81" y="1620" class="c36">MCP</text>
+<text x="114" y="1620" class="c34 M">hot · lints · services</text>
+<text x="312" y="1620" class="c35">payload sections, via plugins/server</text>
+<rect x="58" y="1639" width="46" height="22" rx="11" class="c0"/>
+<text x="81" y="1654" class="c36">MCP</text>
+<text x="114" y="1654" class="c34 M">test_triggers · test_targets</text>
+<text x="360" y="1654" class="c35">select=safe|minimal, kind filter</text>
+<rect x="58" y="1673" width="46" height="22" rx="11" class="c0"/>
+<text x="81" y="1688" class="c36">MCP</text>
+<text x="114" y="1688" class="c34 M">changes · prompts (unfiltered)</text>
+<text x="376" y="1688" class="c35">read the changes section</text>
+<rect x="58" y="1707" width="46" height="22" rx="11" class="c29"/>
+<text x="81" y="1722" class="c37">HTTP</text>
+<text x="114" y="1722" class="c34 M">GET /insights.json</text>
+<text x="279" y="1722" class="c35">whole payload, via plugins/server</text>
+<rect x="610" y="1571" width="46" height="22" rx="11" class="c2b"/>
+<text x="633" y="1586" class="c38">GIT</text>
+<text x="666" y="1586" class="c34 M">branch diff vs --base</text>
+<text x="856" y="1586" class="c35">change set via ccc-changes</text>
+<rect x="610" y="1605" width="46" height="22" rx="11" class="c2b"/>
+<text x="633" y="1620" class="c39">FILE</text>
+<text x="666" y="1620" class="c34 M">.ccc/map.json</text>
+<text x="791" y="1620" class="c35">services and observed sources</text>
+<rect x="610" y="1639" width="46" height="22" rx="11" class="c2b"/>
+<text x="633" y="1654" class="c39">FILE</text>
+<text x="666" y="1654" class="c34 M">package.json, Cargo.toml, *.csproj</text>
+<text x="961" y="1654" class="c35">pick the test runner</text>
+<rect x="610" y="1673" width="46" height="22" rx="11" class="c17"/>
+<text x="633" y="1688" class="c3a">PROC</text>
+<text x="666" y="1688" class="c34 M">pytest · cargo/go test · jest · ctest</text>
+<text x="985" y="1688" class="c35">commands emitted, not…</text>
+<path d="M40 1775H74" class="c3b"/>
+<circle cx="40" cy="1775" r="3" class="c1b"/>
+<polygon points="80,1775 73,1770.1 73,1779.9" class="ce"/>
+<text x="90" y="1779" class="c35">call or import seen in the ccc code map (coloured by the calling layer)</text>
+<text x="1160" y="1779" class="c3c">generated 2026-12-03 from the ccc code map</text>
+</svg>

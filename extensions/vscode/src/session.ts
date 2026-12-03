@@ -1,4 +1,3 @@
-import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { type BytesReply, CccClient, isAborted, type RawReply } from './client';
 import { type Cfg, needsRebuild, needsServerRestart } from './config';
@@ -242,25 +241,6 @@ export class WorkspaceSession implements vscode.Disposable {
     const rel = relOf(this.folder.uri, uri);
     if (!rel || !this.structures || !this.currentIndex) return false;
     return (await this.structures.get(rel, this.currentIndex.generated)) !== undefined;
-  }
-
-  // URI of a file in a peer repo - undefined when the peer is known only by its surface
-  async locateExternal(service: string, relFile: string): Promise<vscode.Uri | undefined> {
-    const source = this.currentIndex?.externals.get(service)?.source ?? '';
-    const prefix = 'path ';
-    if (!source.startsWith(prefix)) return undefined;
-    const dir = source.slice(prefix.length).trim();
-    if (dir.length === 0) return undefined;
-    const base = path.isAbsolute(dir)
-      ? vscode.Uri.file(dir)
-      : vscode.Uri.joinPath(this.folder.uri, ...dir.split('/'));
-    const candidate = vscode.Uri.joinPath(base, ...relFile.split('/'));
-    try {
-      await vscode.workspace.fs.stat(candidate);
-      return candidate;
-    } catch {
-      return undefined;
-    }
   }
 
   async references(symbol: string): Promise<ReferencesResult> {

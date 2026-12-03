@@ -1,6 +1,6 @@
 import { execFile, spawn } from 'node:child_process';
 import * as vscode from 'vscode';
-import { resolveCccBinary } from './binary';
+import { addPlugins, missingPlugins, resolveCccBinary } from './binary';
 import type { Cfg } from './config';
 import type { Log } from './log';
 
@@ -42,6 +42,7 @@ const STOP = 'Stop recording';
 const SIGN_IN = 'Sign in to Runccc Teams';
 const SIGN_IN_AND_RECORD = 'Sign in and record';
 const TRY_AGAIN = 'Try again';
+const ADD_REPLAY = 'Add the replay plugin';
 
 // Whether a repository's agent sessions may be recorded as replays beside its
 // branches - the question `ccc run` asks on a terminal, its answer kept in the
@@ -59,6 +60,7 @@ export async function askToRecord(
   again = false,
 ): Promise<void> {
   const bin = (await resolveCccBinary(folder.uri, cfg, log, storage)).path;
+  if (!(await replayAdded(bin, log))) return;
   const cwd = folder.uri.fsPath;
   const status = JSON.parse(await run(bin, ['replay', 'status', '--json', cwd], cwd)) as RecordingStatus;
   if (!status.repo || (status.consent !== 'unasked' && !again)) return;
@@ -116,6 +118,22 @@ export async function askToRecord(
   if (!choice) return;
   await answer(bin, cwd, choice !== NOT_HERE, folder, log);
   if (choice === SIGN_IN_AND_RECORD) await signIn(bin, cwd, folder, log);
+}
+
+// Replays, and the sign-in that encrypts them, come with the replay plugin.
+// Asked to record where it is not added, it is offered first - nothing is
+// fetched unless the person agrees.
+async function replayAdded(bin: string, log: Log): Promise<boolean> {
+  if ((await missingPlugins(bin, ['replay'])).length === 0) return true;
+  const choice = await vscode.window.showInformationMessage(
+    'ccc: session recording comes with the replay plugin, which is not added here. ' +
+      'Adding it fetches it from the release this ccc came from (`ccc add replay`).',
+    ADD_REPLAY,
+  );
+  if (choice !== ADD_REPLAY) return false;
+  if (await addPlugins(bin, ['replay'], log)) return true;
+  void vscode.window.showErrorMessage('ccc: could not add the replay plugin - the ccc log says why.');
+  return false;
 }
 
 // Signs in to Runccc Teams, which holds the key a repository's replays are

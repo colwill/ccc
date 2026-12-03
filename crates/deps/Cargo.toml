@@ -1,0 +1,15 @@
+[package]
+name = "ccc-deps"
+description = "ccc's third-party dependency analysis: lockfiles, the packages they pin, and the advisories against them"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+ccc-core.workspace = true
+anyhow.workspace = true
+ignore.workspace = true
+serde.workspace = true
+serde_json.workspace = true

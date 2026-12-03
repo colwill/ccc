@@ -1,0 +1,23 @@
+[package]
+name = "ccc-vis"
+description = "ccc's architecture visualiser: the system, its services and their code, with the agent timeline played over it"
+# a plugin's own version - it moves when the plugin changes, not with ccc's
+version = "1.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+ccc-core.workspace = true
+ccc-lang.workspace = true
+ccc-map.workspace = true
+ccc-contracts.workspace = true
+ccc-insights.workspace = true
+ccc-prompts.workspace = true
+ccc-plugin.workspace = true
+# what agents read with their own tools, from their transcripts - a library here, not the plugin
+ccc-agents.workspace = true
+anyhow.workspace = true
+serde_json.workspace = true
+tree-sitter.workspace = true

@@ -1,0 +1,24 @@
+[package]
+name = "ccc-agents"
+description = "ccc's view of coding agents: transcripts, prompt attribution, rule violations, PR summaries and the gated web search"
+# a plugin's own version - it moves when the plugin changes, not with ccc's
+version = "1.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+ccc-core.workspace = true
+ccc-lang.workspace = true
+ccc-prompts.workspace = true
+ccc-plugin.workspace = true
+anyhow.workspace = true
+chrono.workspace = true
+clap.workspace = true
+globset.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+ccc-map.workspace = true

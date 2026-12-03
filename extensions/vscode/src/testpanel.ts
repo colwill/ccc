@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import { type HintIndex, missingTestPhrase } from './model';
 import { absOf } from './paths';
 import type { WorkspaceSession } from './session';
-import type { TestRun, TestTarget, TriggerAdd } from './types';
+import type { TestRun, TestTarget, TriggerAdd, TriggerMaybe, TriggerUnmapped } from './types';
 
 // the tests your working tree makes necessary - a triggered test lives in another file
 export class TestTriggerPanel implements vscode.TreeDataProvider<Node>, vscode.Disposable {
@@ -127,24 +127,59 @@ function groupsFor(session: WorkspaceSession, index: HintIndex): Node[] {
     );
   }
 
-  // 3. the commands that select exactly the above
+  // 3. what may be affected, and what nothing traces - said rather than run
+  if (!index.triggerComplete) {
+    out.push(message('The run list may miss tests — run the full suite to be sure.', 'warning'));
+  }
+  const maybe = index.triggerUncertain;
+  if (maybe.length > 0) {
+    out.push(
+      group(
+        `May reach the change (${maybe.length})`,
+        'question',
+        maybe.map((test) => maybeNode(session, test)),
+      ),
+    );
+  }
+  const unmapped = index.triggerUnmapped;
+  if (unmapped.length > 0) {
+    out.push(
+      group(
+        `Not traced to any test (${unmapped.length})`,
+        'circle-slash',
+        unmapped.map((u) => unmappedNode(session, u)),
+      ),
+    );
+  }
+
+  // 4. the commands that select exactly the run list
   if (index.commands.length > 0) {
     out.push(
       group(
         'Commands',
         'terminal',
-        index.commands.map((command) => ({
-          item: Object.assign(new vscode.TreeItem(command.command), {
-            description: `${command.language} · selects ${command.selects}`,
-            tooltip: command.caveat ?? command.command,
-            iconPath: new vscode.ThemeIcon('terminal'),
-            command: {
-              command: 'ccc.runTestCommand',
-              title: 'Run',
-              arguments: [{ command: command.command, cwd: session.root.fsPath }],
-            },
-          }),
-        })),
+        index.commands.map((command) =>
+          command.command === null
+            ? {
+                item: Object.assign(new vscode.TreeItem(`no command for ${command.language}`), {
+                  description: `selects ${command.selects}`,
+                  tooltip: command.reason ?? 'no runner selects these tests by name',
+                  iconPath: new vscode.ThemeIcon('info'),
+                }),
+              }
+            : {
+                item: Object.assign(new vscode.TreeItem(command.command), {
+                  description: `${command.language} · selects ${command.selects}`,
+                  tooltip: command.caveat ?? command.command,
+                  iconPath: new vscode.ThemeIcon('terminal'),
+                  command: {
+                    command: 'ccc.runTestCommand',
+                    title: 'Run',
+                    arguments: [{ command: command.command, cwd: session.root.fsPath }],
+                  },
+                }),
+              },
+        ),
         vscode.TreeItemCollapsibleState.Collapsed,
       ),
     );
@@ -182,6 +217,42 @@ function testNode(session: WorkspaceSession, test: TestRun): Node {
     ],
   };
   return { item };
+}
+
+function maybeNode(session: WorkspaceSession, test: TriggerMaybe): Node {
+  const item = new vscode.TreeItem(test.owner ? `${test.owner}.${test.test}` : test.test);
+  item.description = `${test.file}:${test.line}`;
+  item.iconPath = new vscode.ThemeIcon('question');
+  item.tooltip = new vscode.MarkdownString(`**${test.test}**\n\n${test.reason}`);
+  item.command = openAt(session, test.file, test.line);
+  return { item };
+}
+
+function unmappedNode(session: WorkspaceSession, u: TriggerUnmapped): Node {
+  const lines = u.lines ? `:${u.lines[0]}${u.lines[1] !== u.lines[0] ? `-${u.lines[1]}` : ''}` : '';
+  const what =
+    u.kind === 'definition'
+      ? `${u.definition ?? 'definition'} ${u.name ?? ''}`
+      : u.kind === 'deleted_function'
+        ? `deleted ${u.name ?? 'function'}`
+        : u.kind === 'module_code'
+          ? 'code outside any function or test'
+          : `${u.status ?? 'changed'} file the map does not read`;
+  const item = new vscode.TreeItem(what);
+  item.description = `${u.file}${lines}`;
+  item.iconPath = new vscode.ThemeIcon('circle-slash');
+  item.tooltip = 'The call graph does not follow this change, so no test is tied to it.';
+  if (!u.removed && u.kind !== 'deleted_function') item.command = openAt(session, u.file, u.lines?.[0] ?? 1);
+  return { item };
+}
+
+function openAt(session: WorkspaceSession, file: string, line: number): vscode.Command {
+  const at = Math.max(0, line - 1);
+  return {
+    command: 'vscode.open',
+    title: 'Open',
+    arguments: [absOf(session.root, file), { selection: new vscode.Range(at, 0, at, 0) }],
+  };
 }
 
 function gapNode(session: WorkspaceSession, gap: TriggerAdd, index: HintIndex): Node {
@@ -235,9 +306,12 @@ function describe(index: HintIndex | undefined, commands: number): string {
   if (!index) return '';
   if (index.triggers.available === false) return 'no change set';
   const { run, gaps } = index.triggerCounts;
-  if (run === 0 && gaps === 0) return 'nothing changed';
+  const quiet = index.triggerUncertain.length === 0 && index.triggerUnmapped.length === 0;
+  // a change nothing traces is still a change: "nothing changed" only when the analyser says the list is whole
+  if (run === 0 && gaps === 0 && quiet && index.triggerComplete) return 'nothing changed';
   const parts = [`${run} to run`];
   if (gaps > 0) parts.push(`${gaps} uncovered`);
+  if (!index.triggerComplete) parts.push('incomplete');
   if (commands > 0) parts.push(`${commands} command(s)`);
   return parts.join(' · ');
 }

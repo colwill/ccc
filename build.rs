@@ -1,19 +1,3 @@
-//! Package the VS Code extension alongside the binary.
-//!
-//! `cargo build` also produces `dist/ccc-codecache.vsix` at the repo root, so
-//! the analyser and the editor client that talks to it never drift apart.
-//!
-//! This is best-effort by design: a missing `npm`, a CI runner, or a source
-//! tarball with no `extensions/` directory all skip the step with a warning
-//! rather than failing the Rust build. Nothing in the crate depends on it.
-//!
-//! Skipped when:
-//!   - `CCC_SKIP_VSIX` is set to anything
-//!   - `CI` is set (release and CI builds stay lean; run `npm run package` in a
-//!     dedicated job if you want the vsix there)
-//!   - `DOCS_RS` is set
-//!   - `extensions/vscode` is absent, or `npm` is not on PATH
-
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::SystemTime;
@@ -110,16 +94,8 @@ fn package(root: &Path, ext: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Date the vsix by its newest source, not by the moment it was written.
-///
-/// Cargo decides a build script is dirty by comparing tracked mtimes against a
-/// timestamp it takes *before* running the script, so any file the script
-/// writes itself looks newer and triggers a rerun — forever. Rolling the mtime
-/// back to the newest input breaks that loop (an input that was already older
-/// than this run stays older) while leaving a timestamp that still means
-/// something: this vsix is as new as the sources it was built from.
-///
-/// Best-effort throughout. The worst case of a failure here is an extra npm run.
+/// Date the vsix by its newest source, not by the moment it was written; best-effort.
+/// Cargo would see a file the script just wrote as newer than its pre-run timestamp and rerun forever.
 fn stamp(root: &Path, out: &Path) {
     let newest = INPUTS
         .iter()

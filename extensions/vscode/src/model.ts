@@ -11,8 +11,6 @@ import {
   type ChangesEdge,
   type ComplexityRow,
   type ChangesSection,
-  type Crossing,
-  type ExternalRepo,
   type HotChain,
   type HotCycle,
   type HotRow,
@@ -30,17 +28,29 @@ import {
   type TestRun,
   type TestTarget,
   type TriggerAdd,
+  type TriggerMaybe,
+  type TriggerUnmapped,
+  type UnattributedSite,
   type TriggersSection,
   type Unavailable,
   VIA_RANK,
   type Via,
 } from './types';
 
-export type HintKind = 'untested' | 'outbound' | 'inbound' | 'tested' | 'cycle' | 'hot' | 'test-code';
+export type HintKind =
+  | 'untested'
+  | 'uncertain'
+  | 'outbound'
+  | 'inbound'
+  | 'tested'
+  | 'cycle'
+  | 'hot'
+  | 'test-code';
 
 // one decoration per line - two would fight over the same badge slot and gutter
 const PRECEDENCE: HintKind[] = [
   'untested',
+  'uncertain',
   'outbound',
   'inbound',
   'tested',
@@ -75,7 +85,9 @@ export interface TestLink {
   calls?: number;
 }
 
-export type CoverageStatus = 'tested' | 'untested' | 'test-code';
+// `uncertain`: something reaches it without a test known to - a call that may reach another definition,
+// or test code naming no test. Neither tested nor untested, and shown as neither.
+export type CoverageStatus = 'tested' | 'untested' | 'uncertain' | 'test-code';
 
 export interface Coverage {
   fn: string;
@@ -85,6 +97,9 @@ export interface Coverage {
   tests: TestLink[];
   // true when tested_by hit its 25-entry cap
   testsCapped: boolean;
+  // `uncertain` only: the tests whose call may reach it, and the test code that reaches it naming no test
+  maybeTests?: TestLink[];
+  unattributed?: string[];
   // the ranked recommendation, when untested and ranked
   target?: TestTarget;
   // whether test_triggers.add listed it as a gap that test_targets ranked
@@ -131,16 +146,7 @@ export interface OutboundRef {
   targetFile?: string;
   targetLine?: number;
   targetFunction?: string;
-  source: 'changes' | 'services' | 'crossing';
-  // set when the call leaves this repo - targetFile/targetLine point into the peer's checkout
-  remote?: {
-    key: string;
-    transport: string;
-    repo?: string;
-    language?: string;
-    // false once nothing anywhere serves the key
-    answered: boolean;
-  };
+  source: 'changes' | 'services';
 }
 
 export interface InboundRef {
@@ -151,9 +157,7 @@ export interface InboundRef {
   // the caller's DEFINITION line, not the line of the call
   callerLine?: number;
   declared: boolean;
-  source: 'services' | 'crossing';
-  // the caller is in another repository
-  remote?: { key: string; transport: string; repo?: string; language?: string };
+  source: 'services';
 }
 
 // why a function counts as structurally hot, strongest signal first
@@ -210,14 +214,25 @@ export interface HintIndex {
   files: Map<string, FileHints>;
   // rel path -> function name -> coverage, for the enclosing-function join
   coverageByFile: Map<string, Map<string, Coverage>>;
-  counts: { changed: number; tested: number; untested: number; outbound: number; inbound: number; hot: number };
+  counts: {
+    changed: number;
+    tested: number;
+    untested: number;
+    uncertain: number;
+    outbound: number;
+    inbound: number;
+    hot: number;
+  };
   commands: TestCommand[];
-  // peer repositories from `map.json` `externals`, by name
-  externals: Map<string, ExternalRepo>;
   // the tests these changes make necessary, straight from the analyser
   triggerRun: TestRun[];
   // changed functions no test covers
   triggerGaps: TriggerAdd[];
+  // what the analyser says rather than runs: tests that may reach the change, and changes it does not trace
+  triggerUncertain: TriggerMaybe[];
+  triggerUnmapped: TriggerUnmapped[];
+  // false when the run list may miss tests: an untraced change, a test that may reach it, test code naming none
+  triggerComplete: boolean;
   targetsById: Map<string, TestTarget>;
   triggerCounts: { run: number; gaps: number };
   // every measured function, ranked by complexity - the Complexity view's whole input
@@ -260,13 +275,13 @@ export function buildHintIndex(payload: InsightsPayload, ctx: BuildContext): Hin
     triggers: triggers ? { available: true } : unavailableOf(payload.test_triggers),
     files: new Map(),
     coverageByFile: new Map(),
-    counts: { changed: 0, tested: 0, untested: 0, outbound: 0, inbound: 0, hot: 0 },
+    counts: { changed: 0, tested: 0, untested: 0, uncertain: 0, outbound: 0, inbound: 0, hot: 0 },
     commands: arr<TestCommand>(triggers?.commands),
-    externals: new Map(
-      arr<ExternalRepo>(services?.externals).map((e) => [str(e.name), e]),
-    ),
     triggerRun: arr<TestRun>(triggers?.run),
     triggerGaps: arr<TriggerAdd>(triggers?.add),
+    triggerUncertain: arr<TriggerMaybe>(triggers?.uncertain),
+    triggerUnmapped: arr<TriggerUnmapped>(triggers?.unmapped),
+    triggerComplete: triggers?.complete !== false,
     targetsById: new Map(targets.map((t) => [str(t.id), t])),
     triggerCounts: {
       run: arr<TestRun>(triggers?.run).length,
@@ -298,9 +313,11 @@ export function buildHintIndex(payload: InsightsPayload, ctx: BuildContext): Hin
       index.counts.changed += 1;
 
       const status = classify(cf, selfTests);
+      // no test known to cover it, either way - shown with the untested hints
+      const unknown = status === 'untested' || status === 'uncertain';
       if (status === 'test-code' && !cfg.hints.includeTestFiles) continue;
-      if (status === 'untested' && !cfg.hints.untested) continue;
-      if (status !== 'untested' && !cfg.hints.testTriggers) continue;
+      if (unknown && !cfg.hints.untested) continue;
+      if (!unknown && !cfg.hints.testTriggers) continue;
 
       const id = targetId(cf.file, cf.function);
       const coverage: Coverage = {
@@ -318,6 +335,12 @@ export function buildHintIndex(payload: InsightsPayload, ctx: BuildContext): Hin
         coverage.addResolved = add ? bool(add.resolved) : undefined;
         coverage.target = targetsById.get(id);
         index.counts.untested += 1;
+      } else if (status === 'uncertain') {
+        coverage.maybeTests = maybeLinks(cf);
+        coverage.unattributed = arr<UnattributedSite>(cf.unattributed).map((u) =>
+          u.helper ? `${u.helper} at ${u.file}:${u.line}` : `top level of ${u.file}:${u.line}`,
+        );
+        index.counts.uncertain += 1;
       } else if (status === 'tested') {
         index.counts.tested += 1;
       }
@@ -400,7 +423,6 @@ export function buildHintIndex(payload: InsightsPayload, ctx: BuildContext): Hin
           const to = str(edge.to);
           if (to.length === 0 || from === to) continue;
           for (const site of arr<ServicesEdge['sites'][number]>(edge.sites)) {
-            if (bool(site.external) || str(site.via) === 'annotation') continue;
             const file = str(site.caller_file);
             const line = num(site.caller_line);
             if (file.length === 0 || line < 1) continue;
@@ -419,100 +441,12 @@ export function buildHintIndex(payload: InsightsPayload, ctx: BuildContext): Hin
       }
     }
 
-    // boundary crossings first - an author stated these and they can end in another repository
-    const externalNames = new Set(arr<string>(services.external_names));
-    const repoOf = new Map(
-      arr<ExternalRepo>(services.externals).map((e) => [str(e.name), e]),
-    );
-    for (const raw of arr<Crossing>(services.crossings)) {
-      const key = str(raw.key);
-      const file = str(raw.file);
-      const line = num(raw.line);
-      if (key.length === 0 || file.length === 0 || line < 1) continue;
-      const isExternal = bool(raw.external) || externalNames.has(str(raw.to));
-      const peer = repoOf.get(str(raw.to)) ?? repoOf.get(str(raw.from));
-      const remote = {
-        key,
-        transport: str(raw.transport, 'unspecified'),
-        repo: peer ? str(peer.repo) || undefined : undefined,
-        language: peer ? str(peer.language) || undefined : undefined,
-        answered: raw.remote != null,
-      };
-
-      // `from` empty means the call sits in a file no service glob claims
-      const outbound = str(raw.to).length > 0 || raw.remote == null;
-      if (cfg.hints.outbound && outbound) {
-        addOutbound(index, ctx, file, line, {
-          toService: str(raw.to) || '(unanswered)',
-          symbol: key,
-          kind: 'call',
-          declared: false,
-          detected: raw.remote != null,
-          targetFile: raw.remote ? str(raw.remote.file) : undefined,
-          targetLine: raw.remote ? num(raw.remote.line) : undefined,
-          targetFunction: raw.remote ? str(raw.remote.function) : undefined,
-          source: 'crossing',
-          remote: isExternal || !remote.answered ? remote : undefined,
-        });
-      }
-    }
-
-    // a crossing's handler is here when a peer calls in, at the key's target when we call out
-    if (cfg.hints.inbound) {
-      for (const raw of arr<Crossing>(services.crossings)) {
-        if (raw.remote == null) continue;
-        const fromPeer = externalNames.has(str(raw.from));
-        const peer = repoOf.get(fromPeer ? str(raw.from) : str(raw.to));
-        const remoteMeta = {
-          key: str(raw.key),
-          transport: str(raw.transport, 'unspecified'),
-          repo: peer ? str(peer.repo) || undefined : undefined,
-          language: peer ? str(peer.language) || undefined : undefined,
-        };
-
-        if (fromPeer) {
-          // the peer published that it calls a key we serve - the handler is here
-          const file = str(raw.file);
-          const line = num(raw.line);
-          if (file.length === 0 || line < 1) continue;
-          addInbound(index, ctx, file, line, {
-            fromService: str(raw.from),
-            symbol: str(raw.key),
-            callerFn: str(raw.remote.function) || undefined,
-            callerFile: str(raw.remote.file) || undefined,
-            callerLine: num(raw.remote.line) || undefined,
-            declared: false,
-            source: 'crossing',
-            remote: remoteMeta,
-          });
-          continue;
-        }
-
-        // we call out: mark the handler only when it is in this repo - a peer's file has no line here
-        if (bool(raw.external) || externalNames.has(str(raw.to))) continue;
-        const file = str(raw.remote.file);
-        const line = num(raw.remote.line);
-        if (file.length === 0 || line < 1) continue;
-        addInbound(index, ctx, file, line, {
-          fromService: str(raw.from),
-          symbol: str(raw.key),
-          callerFn: str(raw.function) || undefined,
-          callerFile: str(raw.file) || undefined,
-          callerLine: num(raw.line) || undefined,
-          declared: false,
-          source: 'crossing',
-        });
-      }
-    }
-
     if (cfg.hints.inbound) {
       for (const edge of arr<ServicesEdge>(services.edges)) {
         const from = str(edge.from);
         const to = str(edge.to);
         if (from.length === 0 || from === to) continue;
         for (const site of arr<ServicesEdge['sites'][number]>(edge.sites)) {
-          // crossings are handled above, and their target may be a file that does not exist here
-          if (bool(site.external) || str(site.via) === 'annotation') continue;
           const file = str(site.target_file);
           const line = num(site.target_line);
           if (file.length === 0 || line < 1) continue;
@@ -644,8 +578,35 @@ function normaliseHotRow(raw: HotRow): HotRow | undefined {
 // classifier - three states, not a boolean - `tested` with an empty `tested_by` means the function is test code
 function classify(cf: ChangedFunction, selfTests: Set<string>): CoverageStatus {
   if (isTestPath(cf.file) || selfTests.has(`${cf.file}::${cf.function}`)) return 'test-code';
+  // the analyser says outright; a function tests reach through its callers is tested, not test code
+  switch (cf.coverage) {
+    case 'test':
+      return 'test-code';
+    case 'untested':
+      return 'untested';
+    case 'unattributed':
+    case 'uncertain':
+      return 'uncertain';
+    case 'direct':
+    case 'reachable':
+      return 'tested';
+  }
   if (!cf.tested) return 'untested';
   return cf.tested_by.length > 0 ? 'tested' : 'test-code';
+}
+
+// the tests whose call may reach an `uncertain` function - each one a maybe, never a cover
+function maybeLinks(cf: ChangedFunction): TestLink[] {
+  return arr<TestedBySite>(cf.maybe_tested_by).map(
+    (site): TestLink => ({
+      name: str(site.test),
+      file: str(site.file) || undefined,
+      line: num(site.line) || undefined,
+      language: str(site.language) || undefined,
+      confidence: 'ambiguous',
+      evidence: str(site.evidence) || undefined,
+    }),
+  );
 }
 
 // join changed function -> covering tests - `tested_by_sites` is exact, bare names collide
@@ -654,7 +615,9 @@ function linkTests(
   runByName: Map<string, TestRun[]>,
   runByIdentity: Map<string, TestRun>,
 ): TestLink[] {
-  const sites = arr<TestedBySite>(cf.tested_by_sites);
+  // the tests that call it, else - for a function reached through its callers - the tests that reach it
+  const direct = arr<TestedBySite>(cf.tested_by_sites);
+  const sites = direct.length > 0 ? direct : arr<TestedBySite>(cf.reached_by);
   if (sites.length > 0) {
     const links = sites.map((site): TestLink => {
       const run = runByIdentity.get(`${str(site.file)}::${str(site.test)}`);
@@ -663,7 +626,8 @@ function linkTests(
         file: str(site.file) || undefined,
         line: num(site.line) || undefined,
         language: str(site.language) || undefined,
-        distance: run && num(run.distance, -1) >= 0 ? num(run.distance) : undefined,
+        distance:
+          run && num(run.distance, -1) >= 0 ? num(run.distance) : direct.length === 0 ? cf.distance : undefined,
         reason: run ? str(run.reason) || undefined : undefined,
         confidence: 'exact',
         evidence: str(site.evidence) || undefined,
@@ -744,10 +708,8 @@ function addOutbound(
     existing.targetFile ??= ref.targetFile;
     existing.targetLine ??= ref.targetLine;
     existing.targetFunction ??= ref.targetFunction;
-    existing.remote ??= ref.remote;
     existing.declared ||= ref.declared;
     existing.detected ||= ref.detected;
-    if (ref.source === 'crossing') existing.source = 'crossing';
     return;
   }
   hint.outbound.push(ref);
@@ -803,6 +765,8 @@ function badgeFor(hint: LineHint, maxLength: number, mode: ServiceMode): string 
       segments.push(`${cov.fromTargetsOnly ? '◇' : '✗'} ${missingTestPhrase(cov.target?.kind)}`);
     else if (cov.status === 'tested')
       segments.push(`✓ ${cov.tests.length} ${cov.tests.length === 1 ? 'test' : 'tests'}`);
+    else if (cov.status === 'uncertain')
+      segments.push(`? ${(cov.maybeTests ?? []).length > 0 ? 'may be tested' : 'test code, no test'}`);
     else segments.push('⌾ test');
   }
   if (hint.outbound.length > 0) {
@@ -979,18 +943,35 @@ function normaliseChangedFunction(raw: ChangedFunction): ChangedFunction | undef
     function: fn,
     lines,
     tested: bool(raw.tested),
+    coverage: COVERAGE_LABELS.find((c) => c === raw.coverage),
+    distance: num(raw.distance, -1) >= 0 ? num(raw.distance) : undefined,
+    reached_via: arr<string>(raw.reached_via).map((s) => str(s)),
+    reached_by: normaliseSites(raw.reached_by),
     tested_by: arr<string>(raw.tested_by).map((s) => str(s)),
-    tested_by_sites: arr<TestedBySite>(raw.tested_by_sites)
-      .map((s) => ({
-        test: str(s.test),
-        file: str(s.file),
-        line: num(s.line),
-        language: str(s.language),
-        evidence: str(s.evidence),
-      }))
-      .filter((s) => s.test.length > 0 && s.file.length > 0),
+    tested_by_sites: normaliseSites(raw.tested_by_sites),
+    maybe_tested_by: normaliseSites(raw.maybe_tested_by),
+    unattributed: arr<UnattributedSite>(raw.unattributed)
+      .map((u) => ({ file: str(u.file), line: num(u.line), language: str(u.language), helper: str(u.helper) || undefined }))
+      .filter((u) => u.file.length > 0),
     called_from: arr<string>(raw.called_from).map((s) => str(s)),
   };
+}
+
+const COVERAGE_LABELS = ['direct', 'reachable', 'unattributed', 'uncertain', 'untested', 'test'] as const;
+
+function normaliseSites(raw: TestedBySite[] | undefined): TestedBySite[] {
+  return arr<TestedBySite>(raw)
+    .map((s) => ({
+      test: str(s.test),
+      file: str(s.file),
+      line: num(s.line),
+      language: str(s.language),
+      evidence: str(s.evidence),
+      calls: num(s.calls, -1) >= 0 ? num(s.calls) : undefined,
+      via: str(s.via) || undefined,
+      owner: str(s.owner) || undefined,
+    }))
+    .filter((s) => s.test.length > 0 && s.file.length > 0);
 }
 
 // the analyser's numbers clamped to what the view can draw - an out-of-range band picks no glyph

@@ -1,0 +1,235 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="1456" viewBox="0 0 1200 1456" role="img" aria-labelledby="t d"><title id="t">ccc-core architecture</title><desc id="d">Shared plumbing every other crate leans on: config, git and diffs, paths, OS dirs, parallel work and URL fetches.</desc><rect x="0" y="0" width="1200" height="1456" class="c35"/><rect x="1" y="1" width="1198" height="1454" rx="20" class="c36"/>
+<style>@import url('https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,800;0,900;1,800;1,900&amp;display=swap');text{font-family:ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji'}.M{font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace}.D{font-family:Montserrat, ui-sans-serif, system-ui, sans-serif}.c0{fill:#E0ECEB}.c1{font-size:11px;font-weight:600;fill:#36726F}.c2{font-size:13px;font-weight:500;fill:#737373}.c3{fill:#254346}.c4{font-size:32px;font-weight:800;fill:#0A0A0A}.c5{font-size:12.5px;font-weight:500;fill:#737373;text-anchor:end}.c6{font-size:16px;font-weight:400;fill:#525252}.c7{font-size:12px;font-weight:600;fill:#737373;letter-spacing:0.4px}.c8{fill:#FFFFFF;stroke:#E5E5E5;stroke-width:1}.c9{font-size:12px;font-weight:500;fill:#404040}.ca{fill:none;stroke:#A3A3A3;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:4 4}.cb{fill:#A3A3A3}.cc{font-size:11px;font-weight:500;fill:#737373}.cd{fill:#F0F6F5}.ce{fill:#36726F}.cf{font-size:12.5px;font-weight:700;fill:#FFFFFF;text-anchor:middle}.c10{font-size:12px;font-weight:800;fill:#254346;font-style:italic}.c11{fill:#F1F2F7}.c12{fill:#52577A}.c13{font-size:12px;font-weight:800;fill:#292B3D;font-style:italic}.c14{fill:#F7F2F5}.c15{fill:#72435E}.c16{font-size:12px;font-weight:800;fill:#432C3D;font-style:italic}.c17{fill:none;stroke:#36726F;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;opacity:0.9}.c18{fill:#FFFFFF;stroke:#36726F;stroke-width:1.6}.c19{fill:#FFFFFF;stroke:#36726F;stroke-width:1.2}.c1a{font-size:11px;font-weight:600;fill:#404040;text-anchor:middle}.c1b{fill:none;stroke:#52577A;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;opacity:0.9}.c1c{fill:#FFFFFF;stroke:#52577A;stroke-width:1.6}.c1d{fill:#FFFFFF;stroke:#52577A;stroke-width:1.2}.c1e{fill:#000000;opacity:0.05}.c1f{font-size:15px;font-weight:600;fill:#0A0A0A}.c20{font-size:11px;font-weight:500;fill:#A3A3A3}.c21{font-size:12.5px;font-weight:400;fill:#525252}.c22{font-size:11px;font-weight:500;fill:#36726F}.c23{fill:#E0E2EC}.c24{font-size:11px;font-weight:500;fill:#52577A}.c25{fill:#ECE3E8}.c26{font-size:11px;font-weight:500;fill:#72435E}.c27{fill:#F5F5F5;stroke:#E5E5E5;stroke-width:1}.c28{font-size:12px;font-weight:500;fill:#525252}.c29{font-size:16px;font-weight:800;fill:#0A0A0A}.c2a{font-size:12.5px;font-weight:400;fill:#737373}.c2b{font-size:10px;font-weight:700;fill:#72435E;text-anchor:middle;letter-spacing:0.6px}.c2c{font-size:12.5px;font-weight:600;fill:#0A0A0A}.c2d{font-size:12px;font-weight:400;fill:#737373}.c2e{font-size:10px;font-weight:700;fill:#432C3D;text-anchor:middle;letter-spacing:0.6px}.c2f{font-size:10px;font-weight:700;fill:#254346;text-anchor:middle;letter-spacing:0.6px}.c30{font-size:10px;font-weight:700;fill:#52577A;text-anchor:middle;letter-spacing:0.6px}.c31{fill:#F5F5F5}.c32{font-size:10px;font-weight:700;fill:#525252;text-anchor:middle;letter-spacing:0.6px}.c33{fill:none;stroke:#36726F;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.c34{font-size:12px;font-weight:400;fill:#A3A3A3;text-anchor:end}.c35{fill:#FAFAFA}.c36{fill:none;stroke:#E5E5E5;stroke-width:1}</style>
+<rect x="40" y="40" width="60" height="22" rx="11" class="c0"/><text x="51" y="55" class="c1">CRATE</text>
+<text x="112" y="56" class="c2 M">crates/core/</text>
+<a xlink:href="https://runccc.dev"><title>RUN CCC</title><rect x="976" y="36" width="184" height="52" rx="12" class="c3"/><image x="993" y="45" width="150" height="33.5" xlink:href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAASwAAABDCAQAAACMofDFAAAP7ElEQVR42u1deXgV1RX/vewbEBIhrAkkQNii1UYQJWDqUpCvdbetC2qrFVEqCIq1LnXDol8/pcBXadUqaGtbq7UKHyhWQQtIWKpshj0sCQGyL2Qh79c/8hjem7nnzsx7T22/zpl/XmbOnLlz7++ee86550x8hEcuqBD/RBevG+wpxusCjzxgeeQByyMPWB555AHLIw9YHnnA8sgjD1geecDyyAOWRx55wPLIA5ZH/5cU53XBN0YEAfjgi5q0aMkC/JG2zCmwzkAf6BMhOtCKNjSiDn4bWVnIUsjyoQ4HFOdTMBCxlvM+NGMfOgJ/9UYPE4cP1TgktiAH3Uz8cegmdGMMqvCF7Ts5pTYcwV4cwhHUowlNAFKRinQMwABkI8PVCkLUowz7UIHjaEY92pCALkhBHwxEDvog2SWUarEf+1GBajShAe1IQhpS0Q8DkIPeSPxqgHU3Zmg7l2hHC1pQg1JsxkZ8jnqRdxbuMCAR3JJXME3BXYTFSLCcjcUKTMaJwO+HcaNJYgw+x/UCtJIxHxea+H2IVQIrBpWYhX9HAVJN2IZ/4RNsQzlacNJ0NQFpGIhvYQKK0NNWU/hxGBvwMTZgN+rQZpokMUhCDwzDWEzEcCTZtqwDZViPVdiEPWhAu0laLJLQC8MxHhMwWDESOg1qe8TzHTonP2v5EWdygFJWKt8X7pul5L9P4J5ncHTlGmUrnmSMUuJA7nb8Lkc5OURKIevpno5zCScxkz7bnk5kIeezUiOrnZs5m8OZaCvLx568kZ+yTSOtlWs4jYMY70BaX07hJp509srOgNWbW1x3pp+beS0TLLKyhWFt4UTl67yi5O7gbQbPUB5Q8pTzAuXbjGODC1iFgsE9sJr5VxYr+kE+4jiWy9ihlLab97OvC1lgD85kuTBCWziVPVxJ68fHWBU9YBWymuFQHR+wdOl41il5D3KY4snpSm1E1rPI4JnAE8Lz32IXhcwpwqBZYXWzRee5BdZu3sZUV0PXeWRxkUXTtPANFoQhy8eJLLW0rIm/Y14Y0uL4Ix6MFrBuZDvDo0bOYmyIrNvpV3KuZTfFk/N5SMm9k9kGzyzx6Sf4E4XM3ziE1S2KpdQdsNZydBhDd2pKvRgyARr4mHKaODsu4f6QllVxOpPClnaddrF2AaynGD5VcnyIrHkC3x9MAOw8JrFZyf0+k435+LLm6Vs4yCQxhR84aPUx3qq00NwAayXzwx66TgPkwyDdP93Vcmo9bg4yACo5WdnbznXgTLbqX96Je5uAERF4Qz1xb1D5QTKGCnzbFZ4iMFRwmrcFPEKgK/I1Tx+Ju02ebw8MsG1zFWbj1QhDDJ9gKkojklCBJWgLeJSPY2Hgd7j0LjYGflVjNpYoe9u5x/cXu3dzAqwM5EX0SsUYHTSsuUqeFmxXnPVhpOBubw+KimVrn34jik0xrCyb9lbjgYhhtRMzsDMiCT5cjLsRD8CPF7AA7RFJy8T9ODsQSXsWSxBZcVYf/AKDIg83FAp+gJ8dgcNvsyg8ZsgqEkz3w0rTvRv/JZjuYw2eicJieZpWMNOBjXeKqnmHZplwthTW8LqIli0wiXfycEDaUpeem/UYyrcMK3lxBJZa5/FtrrR3f5wESIegm/L8bixEM3wAUpGFC1AoBuPORlwgJDgUaUqOA6hQxuhzlNxHcMB2sTxN38FNeD5ocdSFH2vwIF6MaJkAgNfxtvZ6LLJxHgYhDoexHtss2qgnHsTtSAEAlOMpHNNK64IzUYhMNGM71uGoRfNdgl8FtBVQiqfRoJWWjrNxDtJRjy1Yj2pLy6/EHAyOToBUMt3/GDKzM3ivOJtXG7PkOYFjsdJUnmhruoMvOdAguww3PYXLtdrqTsbZaG97jfWljdGey7ncFTB+O1jB33NIyPUCvmeEIf18UhtWTeTlXM7qgBZuZglvDfH2kjg1KIrVzmnalqXwBq5iHf0k/Wzkal4d0h9d+KCzKJYTrzCRbwn3PmTiTBY5NzMr8JorBI77lM+eaRt178ZPHL3nS4FIdX/u0ixgU21g5QxYD2slnM8Sy2JcYoRyYzgpJBi90wQ68y7G4xbTopFzmRa43pPz2BR0bT17aaRlcL5lIldzthHjz+Grdr6gG2D1FKLubbzSwvuQ8JR/B4CVrQjUdcabvq94coygjfy83eAZ7CRYR7I+0Noi1oqwusuBC24PrH1afXU+dyjvWs9cJjCV000RorlaO+wZtii3aWYxgfEs4NKQDRg/Z2ikdeNLyu2aBt7CeMZzDD+xtaVd2VjZ6CW45HuUyRbqDdgWAEB/QVaN0oNKE0ITDUHcechwZPV0wUysQwWGoKvyei0exqKIbSsAWIXdGm9qjvBOhViAaiRiUojFWIv3NE+6HlOVOQcJmIECEOegIOR8Od7X+KBTcBNilaPwEIrhR5G72IA9sAahuxBlOWQJXeQKMirRFDC0UwXT/ajibG/0V3Ifw74g0z3F4ZuOwW14AiOUprsfv8ELloyDcKgdKzTwvAXjxIGdqDi7FV9oUn9mCL0J9MFkxdkSDeQLMBXxwrW8cMJN9nGskUocA6UW7yIPYwUZ2wKDNkKQtQs1irMD0EPJvRdVRutHunjT2zFOCKbWY2lUYAUcw+caKNzgMnVuE+rEa9diuMu2rUereO0mm2hg1BP94sWou9lJ7o8nMETJeQIlgaj7MEHWVmXAboQQvvgyoP+AVDGOr6L+eErQgYc1SYHuaA8OitfGOnLTg/XoBs3SPsllWvkJbBKv9cKlwNcLrAxheTuJFuQH9E8cMjAa1+AcYT7uwGeB6G+ekFWpjroPF+IjW20XS4kuEM7vw/Eo9WeZAXorjRYXGzU1okxj+ea7bFmtZvIMdrDNFWVg9UVfIcQ3G9ON32lIFZV8B95AZWAp6CG4AXsVZ6U9wMagXSppsZRNVGmfsi1qwJIcmGRBn8tUH+g3FQ1EuktpVZZgZzCwUr9uYOULXpQPZzhe2V8zmt9NWIjKlVF39Sw6iv3G7+HKqLsfpRjoICX3NPS3Rq0/qzVGRYZLWSc06d3pbnPQ0YRGzboUG21gxdjM8G+7VN9WGDxpbNbkCxpjv3L5yBegu8fwIH2C/deOX2OlK82wK2r92azZxnELhXaNHk10XbjXptnGTkLUSa+xrsINEUlvxBwsNyCcI3BVKDtwtPC6JUbCTBfBdK/BOuzBeY51aqXGlnFLfs3A1riU1aHJQahBm4vChk5pOj3LqBWOOdBYV2GeENB0RnV4FL81ujpFTFdpV6r6C5W8LVgXtFhmC0CtwGosdtzO3a6HXCY5qtYStIQ7oyQNdA7ZbCWrpMlKZL8xWb8GYF2JeYLh7ox2YArmB+miOHEpUFXTjcaZQoduDTJg1TqpFA3wY6EmomQOX7RErT/TNRpjuRhHKsM/8A9LfkeikAnS2btS8OAkPsQyfGzRUCka0G/EDuFKK5ZjKdaFkb8l7Bxd4XAPTkrsXcChlhzuTwXuEvY08Xbh2wLvG0GFSvcIPI8Ert8qFlmE1vtMdpGLZLdXuEQoOevc5F2qvKeM32MKk3mdkYF1Kh15nKYl1yh3PTu4hFlMY2++bsqZKucIjbQ7lX3VxnnszjTmcpmbfUJ5EzoSWHXwTY5V1KklcZlY2zYzZDjiOVu5uUo28+ogvt8Lm+OneNL4pqOkvDFRBNZn7K65+yyuMQ1QOz9isZFJfmVIyYOfP9XWej7AGksByJM8wyj7ejmkBKaVl2sTZp4JyYPorJu6n12NzIa3HdY2aYB1uVCnF1w6VMMaYfDJBUKWwIuivCo+ygJ2ZyrTeR4XioP3KTOCylRXCcUbZxk8Y4Qan2DawT5RBFaVDUxz+Bz3sI2kn03cyPtN2npCSFrPYm0aTzyv4IespZ/kSZbzLyw2ZcgtDCkhe9YmZ3Uy17CefpLtPMBXOCokE6wP/+QGWtYHfJ9lNvec5AM8l6M4RygKO2bMwdBjmkadnmQFN/B9ruNxkaudU4Ok5Qnt3GTMWdDHX9p2xnuuyqDs02Yes63Ly+MPeQ+n8TKLCQCCF/FLhyk4nckuRZzC6fwxz1LURnflc0EZVJvZ20ZaBi/mXZzOyRymWHN68lWnddBUlFuV2d5znOcGMPyZwPG2Mq/6bPtqNC19EJL7fSkblVx/DpnlfYWCV6fz2D2wtgifFnB+jOUXxmL4YISy0vi0YT21BlWPh3dkcJHTCtPQGy/jXgf3bA2k7YGTBfO4mdcrc1FfjwBWFbzQpP/0pvtpI7deq31viTKw/PxFhMMHjmKJkeY8JEJZyXzEqChca6uzYKshnxdNILGucCIWYKADR3IXagO/3sGHwr7Y3YoIWCt+Z1MWAE0U6DmsDtkTGCmEIc2O83v4mzaE+2WUAzg+TEFRhDJKsNTYf7jPccaZtDH0JyPjYhSmRbiTUofXHG7YB5mNex3qjjkhxmaNoAlUWeyxfDSsYv1WPh1UPtGp4lcJ9t1ZCl9sjyh5O/tFWWN1Ohl5EemFq1gRlLZ9b0RVy5l8LcjOrLV85sTd0V/07YWl8Luazjeb0DeELG9SgftOZaVgd77s3AA0YPW8UR5w6hjEfYLprjKIZ4lwXubgc0DhlNgvZ26YQxfDq012bo1t7ZB89OIfTP1dwR+EDa1c/t1pPOuUIez8i1FVLDSVL0oxr+eVMy2TLzgKXJ6iI/y5whW4yBJ16aS/KofgDK6MiunuHFh+rnIVHzsdT5rGoxZptXyE6WFIG8F3FV5xJX/GlDC+1zCaq92FGy5xAStyi6mEyCfWHR41fQ7k9DJ2l6BvrNU7SzleCU8pdCE5+xOU9XAdvPUrAhZJ7uXUkBpse111JpcIlZRtfJOjXC2JXfljoSKIbObLLNDsEajUwT2m79XYAusKTaWdit6xfPUkV/ws25vCt6F8LOBclmqq1Np4gH/mtcpPG4E+LhKW6evEYOJ8ZdT9/K8QWGQrP+bN7Otg6UlgAeeyTLvQlHMexzjQNT5m8hqu0H56wM/9nMNzHH0XMIs3c7XzisJO8vEy9HLxAYwY7MBaRcpvvkKGD81YLpYDxCAb52IsRiIbmYhFDAg/mlGLcmzDZ9iEvWI+UgyKkWN5og/tWIkjwj39UIy4kM1UH5qxzGWWgPt/3duGUvwTa/AFKnDC9EY+xKMr8lCIYoxGX9vUFaIaa/ERNmAX6tBq2miORSJ6YzjGYRxGOvAliaP4FB9jI/agAa2m/oxDEvpiJMajCMNc55LB943/T+gU9EA6kpCIDpxAE5pQrUmX+6Yp3P8J3Y5KHMFBlKMW9WhFDBKRjEz0xkDkIN3l15IbUI5yHMRx1KERfsQjCWnohX7IRR+XICBqA9KqUI9GEAlIQlf0Qn/kIstl1td/EbD+t8j7Z+NRSU32yCMPWB55wPLIA5ZHHnnA8sgDlkcesDzyyAOWRx6wPPKA5ZFHHrA88oDlkQcsjzxyQf8BtdRi2XVloyYAAAAASUVORK5CYII="/></a>
+<text x="40" y="100" class="c4 D">ccc-core</text>
+<text x="1160" y="110" class="c5">9 modules · 3 layers · 3 flows</text>
+<text x="40" y="136" class="c6">Shared plumbing every other crate leans on: config, git and diffs, paths, OS dirs, parallel work and URL fetches.</text>
+<text x="40" y="166" class="c7">USED BY</text>
+<rect x="114" y="149" width="124" height="26" rx="13" class="c8"/><text x="125" y="166" class="c9 M">crates/changes</text>
+<rect x="246" y="149" width="139" height="26" rx="13" class="c8"/><text x="257" y="166" class="c9 M">crates/contracts</text>
+<rect x="394" y="149" width="132" height="26" rx="13" class="c8"/><text x="405" y="166" class="c9 M">crates/coverage</text>
+<rect x="533" y="149" width="103" height="26" rx="13" class="c8"/><text x="544" y="166" class="c9 M">crates/deps</text>
+<rect x="644" y="149" width="132" height="26" rx="13" class="c8"/><text x="655" y="166" class="c9 M">crates/insights</text>
+<rect x="784" y="149" width="95" height="26" rx="13" class="c8"/><text x="795" y="166" class="c9 M">crates/map</text>
+<rect x="887" y="149" width="117" height="26" rx="13" class="c8"/><text x="898" y="166" class="c9 M">crates/plugin</text>
+<rect x="1012" y="149" width="124" height="26" rx="13" class="c8"/><text x="1023" y="166" class="c9 M">crates/prompts</text>
+<rect x="114" y="183" width="132" height="26" rx="13" class="c8"/><text x="125" y="200" class="c9 M">crates/security</text>
+<rect x="254" y="183" width="139" height="26" rx="13" class="c8"/><text x="265" y="200" class="c9 M">crates/telemetry</text>
+<rect x="401" y="183" width="124" height="26" rx="13" class="c8"/><text x="412" y="200" class="c9 M">plugins/agents</text>
+<rect x="533" y="183" width="110" height="26" rx="13" class="c8"/><text x="544" y="200" class="c9 M">plugins/edit</text>
+<rect x="651" y="183" width="124" height="26" rx="13" class="c8"/><text x="662" y="200" class="c9 M">plugins/replay</text>
+<rect x="784" y="183" width="124" height="26" rx="13" class="c8"/><text x="795" y="200" class="c9 M">plugins/server</text>
+<rect x="916" y="183" width="103" height="26" rx="13" class="c8"/><text x="927" y="200" class="c9 M">plugins/vis</text>
+<rect x="114" y="217" width="139" height="26" rx="13" class="c8"/><text x="125" y="234" class="c9 M">src (ccc binary)</text>
+<path d="M600 253V275" class="ca"/>
+<polygon points="600,281 595.8,275 604.2,275" class="cb"/>
+<text x="610" y="272" class="cc">calls into</text>
+<rect x="40" y="283" width="1120" height="797" rx="12" class="c8"/>
+<rect x="50" y="305" width="1100" height="235" rx="10" class="cd"/>
+<rect x="50" y="319" width="4" height="207" rx="2" class="ce"/>
+<circle cx="80" cy="335" r="12" class="ce"/>
+<text x="80" y="340" class="cf">1</text>
+<text x="68" y="367" class="c10 D">DIFFS</text>
+<rect x="50" y="564" width="1100" height="235" rx="10" class="c11"/>
+<rect x="50" y="578" width="4" height="207" rx="2" class="c12"/>
+<circle cx="80" cy="594" r="12" class="c12"/>
+<text x="80" y="598" class="cf">2</text>
+<text x="68" y="626" class="c13 D">TALKING TO</text>
+<text x="68" y="643" class="c13 D">THE SYSTEM</text>
+<rect x="50" y="823" width="1100" height="235" rx="10" class="c14"/>
+<rect x="50" y="837" width="4" height="207" rx="2" class="c15"/>
+<circle cx="80" cy="853" r="12" class="c15"/>
+<text x="80" y="858" class="cf">3</text>
+<text x="68" y="885" class="c16 D">SHARED</text>
+<text x="68" y="902" class="c16 D">RECORDS &amp;</text>
+<text x="68" y="919" class="c16 D">HELPERS</text>
+<path d="M548 524L548 543Q548 552 540 552L461 552Q452 552 452 561L452 572" class="c17"/>
+<polygon points="452,579 447.1,572 456.9,572" class="ce"/>
+<circle cx="548" cy="524" r="3" class="c18"/>
+<path d="M578 524L578 543Q578 552 588 552L774 552Q782 552 782 561L782 809Q782 811 784 811L784 811Q786 811 786 813L786 831" class="c17"/>
+<polygon points="786.5,838 781.6,831 791.4,831" class="ce"/>
+<circle cx="578" cy="524" r="3" class="c18"/>
+<path d="M452 783L452 802Q452 811 461 811L554 811Q564 811 564 820L564 831" class="c1b"/>
+<polygon points="563.5,838 558.6,831 568.4,831" class="c12"/>
+<circle cx="452" cy="783" r="3" class="c1c"/>
+<rect x="465" y="323" width="197" height="203" rx="12" class="c1e"/>
+<rect x="465" y="321" width="197" height="203" rx="12" class="c8"/>
+<path d="M467.4 325A12.5 12.5 0 0 1 477 320.5H650A12.5 12.5 0 0 1 659.6 325Z" class="ce"/>
+<text x="479" y="353" class="c1f">diff</text>
+<text x="479" y="371" class="c20 M">src/diff.rs</text>
+<text x="479" y="396" class="c21">Parses git diffs into</text>
+<text x="479" y="413" class="c21">changed line ranges per</text>
+<text x="479" y="430" class="c21">file</text>
+<rect x="479" y="440" width="157" height="20" rx="10" class="c0"/>
+<text x="487" y="454" class="c22 M">fn changed_line_times</text>
+<rect x="479" y="464" width="110" height="20" rx="10" class="c0"/>
+<text x="487" y="478" class="c22 M">fn parse_hunks</text>
+<rect x="479" y="488" width="130" height="20" rx="10" class="c0"/>
+<text x="487" y="502" class="c22 M">fn parse_removals</text>
+<rect x="688" y="323" width="197" height="203" rx="12" class="c1e"/>
+<rect x="688" y="321" width="197" height="203" rx="12" class="c8"/>
+<path d="M690.4 325A12.5 12.5 0 0 1 700 320.5H873A12.5 12.5 0 0 1 882.6 325Z" class="ce"/>
+<text x="702" y="353" class="c1f">textdiff</text>
+<text x="702" y="371" class="c20 M">src/textdiff.rs</text>
+<text x="702" y="396" class="c21">Myers line diff of two</text>
+<text x="702" y="413" class="c21">texts: hunks, unified,</text>
+<text x="702" y="430" class="c21">counts</text>
+<rect x="702" y="440" width="70" height="20" rx="10" class="c0"/>
+<text x="710" y="454" class="c22 M">fn hunks</text>
+<rect x="702" y="464" width="83" height="20" rx="10" class="c0"/>
+<text x="710" y="478" class="c22 M">fn unified</text>
+<rect x="702" y="488" width="76" height="20" rx="10" class="c0"/>
+<text x="710" y="502" class="c22 M">fn counts</text>
+<rect x="354" y="582" width="197" height="203" rx="12" class="c1e"/>
+<rect x="354" y="580" width="197" height="203" rx="12" class="c8"/>
+<path d="M356.4 584A12.5 12.5 0 0 1 366 579.5H539A12.5 12.5 0 0 1 548.6 584Z" class="c12"/>
+<text x="368" y="612" class="c1f">git</text>
+<text x="368" y="630" class="c20 M">src/git.rs</text>
+<text x="368" y="655" class="c21">Runs git, resolves the</text>
+<text x="368" y="672" class="c21">base ref, stores texts as</text>
+<text x="368" y="689" class="c21">blobs</text>
+<rect x="368" y="699" width="56" height="20" rx="10" class="c23"/>
+<text x="376" y="713" class="c24 M">fn git</text>
+<rect x="368" y="723" width="117" height="20" rx="10" class="c23"/>
+<text x="376" y="737" class="c24 M">fn resolve_base</text>
+<rect x="368" y="747" width="90" height="20" rx="10" class="c23"/>
+<text x="376" y="761" class="c24 M">fn texts_of</text>
+<rect x="576" y="582" width="197" height="203" rx="12" class="c1e"/>
+<rect x="576" y="580" width="197" height="203" rx="12" class="c8"/>
+<path d="M578.4 584A12.5 12.5 0 0 1 588 579.5H761A12.5 12.5 0 0 1 770.6 584Z" class="c12"/>
+<text x="590" y="612" class="c1f">fetch</text>
+<text x="590" y="630" class="c20 M">src/fetch.rs</text>
+<text x="590" y="655" class="c21">Fetches URLs via curl</text>
+<text x="590" y="672" class="c21">with size limits and env</text>
+<text x="590" y="689" class="c21">auth</text>
+<rect x="590" y="699" width="123" height="20" rx="10" class="c23"/>
+<text x="598" y="713" class="c24 M">fn fetch_limited</text>
+<rect x="590" y="723" width="90" height="20" rx="10" class="c23"/>
+<text x="598" y="737" class="c24 M">fn download</text>
+<rect x="800" y="582" width="197" height="203" rx="12" class="c1e"/>
+<rect x="800" y="580" width="197" height="203" rx="12" class="c8"/>
+<path d="M802.4 584A12.5 12.5 0 0 1 812 579.5H985A12.5 12.5 0 0 1 994.6 584Z" class="c12"/>
+<text x="814" y="612" class="c1f">platform</text>
+<text x="814" y="630" class="c20 M">src/platform.rs</text>
+<text x="814" y="655" class="c21">Per-OS cache and data</text>
+<text x="814" y="672" class="c21">dirs; opens the browser</text>
+<rect x="814" y="682" width="97" height="20" rx="10" class="c23"/>
+<text x="822" y="696" class="c24 M">fn cache_dir</text>
+<rect x="814" y="706" width="90" height="20" rx="10" class="c23"/>
+<text x="822" y="720" class="c24 M">fn data_dir</text>
+<rect x="814" y="730" width="137" height="20" rx="10" class="c23"/>
+<text x="822" y="744" class="c24 M">fn open_in_browser</text>
+<rect x="242" y="841" width="197" height="203" rx="12" class="c1e"/>
+<rect x="242" y="839" width="197" height="203" rx="12" class="c8"/>
+<path d="M244.4 843A12.5 12.5 0 0 1 254 838.5H427A12.5 12.5 0 0 1 436.6 843Z" class="c15"/>
+<text x="256" y="871" class="c1f">config</text>
+<text x="256" y="889" class="c20 M">src/config.rs</text>
+<text x="256" y="914" class="c21">Reads .ccc/map.json:</text>
+<text x="256" y="931" class="c21">services, contracts,</text>
+<text x="256" y="948" class="c21">observed, replays</text>
+<rect x="256" y="958" width="150" height="20" rx="10" class="c25"/>
+<text x="264" y="972" class="c26 M">struct ChangesConfig</text>
+<rect x="256" y="982" width="164" height="20" rx="10" class="c25"/>
+<text x="264" y="996" class="c26 M">fn ChangesConfig::load</text>
+<rect x="256" y="1006" width="97" height="20" rx="10" class="c25"/>
+<text x="264" y="1020" class="c26 M">fn feed_path</text>
+<rect x="465" y="841" width="197" height="203" rx="12" class="c1e"/>
+<rect x="465" y="839" width="197" height="203" rx="12" class="c8"/>
+<path d="M467.4 843A12.5 12.5 0 0 1 477 838.5H650A12.5 12.5 0 0 1 659.6 843Z" class="c15"/>
+<text x="479" y="871" class="c1f">step</text>
+<text x="479" y="889" class="c20 M">src/step.rs</text>
+<text x="479" y="914" class="c21">Edit-step record shared</text>
+<text x="479" y="931" class="c21">by edit, vis and replay</text>
+<rect x="479" y="941" width="117" height="20" rx="10" class="c25"/>
+<text x="487" y="955" class="c26 M">struct Activity</text>
+<rect x="479" y="965" width="117" height="20" rx="10" class="c25"/>
+<text x="487" y="979" class="c26 M">struct FileText</text>
+<rect x="479" y="989" width="110" height="20" rx="10" class="c25"/>
+<text x="487" y="1003" class="c26 M">fn keeps_texts</text>
+<rect x="688" y="841" width="197" height="203" rx="12" class="c1e"/>
+<rect x="688" y="839" width="197" height="203" rx="12" class="c8"/>
+<path d="M690.4 843A12.5 12.5 0 0 1 700 838.5H873A12.5 12.5 0 0 1 882.6 843Z" class="c15"/>
+<text x="702" y="871" class="c1f">paths</text>
+<text x="702" y="889" class="c20 M">src/paths.rs</text>
+<text x="702" y="914" class="c21">Path spelling, dotfile</text>
+<text x="702" y="931" class="c21">check, import-path</text>
+<text x="702" y="948" class="c21">segments</text>
+<rect x="702" y="958" width="90" height="20" rx="10" class="c25"/>
+<text x="710" y="972" class="c26 M">fn path_str</text>
+<rect x="702" y="982" width="103" height="20" rx="10" class="c25"/>
+<text x="710" y="996" class="c26 M">fn is_dotfile</text>
+<rect x="702" y="1006" width="123" height="20" rx="10" class="c25"/>
+<text x="710" y="1020" class="c26 M">fn names_project</text>
+<rect x="911" y="841" width="197" height="203" rx="12" class="c1e"/>
+<rect x="911" y="839" width="197" height="203" rx="12" class="c8"/>
+<path d="M913.4 843A12.5 12.5 0 0 1 923 838.5H1096A12.5 12.5 0 0 1 1105.6 843Z" class="c15"/>
+<text x="925" y="871" class="c1f">par</text>
+<text x="925" y="889" class="c20 M">src/par.rs</text>
+<text x="925" y="914" class="c21">Runs indexed work across</text>
+<text x="925" y="931" class="c21">all cores, order kept</text>
+<rect x="925" y="941" width="56" height="20" rx="10" class="c25"/>
+<text x="933" y="955" class="c26 M">fn map</text>
+<rect x="460" y="542" width="81" height="20" rx="10" class="c19"/>
+<text x="500" y="556" class="c1a">runs git diff</text>
+<rect x="634" y="542" width="93" height="20" rx="10" class="c19"/>
+<text x="680" y="556" class="c1a">drops dotfiles</text>
+<rect x="460" y="801" width="95" height="20" rx="10" class="c1d"/>
+<text x="508" y="815" class="c1a">texts as blobs</text>
+<path d="M600 1080V1102" class="ca"/>
+<polygon points="600,1108 595.8,1102 604.2,1102" class="cb"/>
+<text x="610" y="1099" class="cc">builds on</text>
+<text x="40" y="1137" class="c7">DEPENDS ON</text>
+<rect x="138" y="1120" width="66" height="26" rx="13" class="c27"/><text x="149" y="1137" class="c28 M">anyhow</text>
+<rect x="212" y="1120" width="59" height="26" rx="13" class="c27"/><text x="223" y="1137" class="c28 M">serde</text>
+<rect x="279" y="1120" width="95" height="26" rx="13" class="c27"/><text x="290" y="1137" class="c28 M">serde_json</text>
+<rect x="40" y="1172" width="1120" height="230" rx="12" class="c8"/>
+<text x="58" y="1202" class="c29 D">Touches the outside world</text>
+<text x="328" y="1202" class="c2a">what this crate exposes, reads or writes</text>
+<rect x="58" y="1222" width="46" height="22" rx="11" class="c25"/>
+<text x="81" y="1237" class="c2b">FILE</text>
+<text x="114" y="1238" class="c2c M">.ccc/map.json</text>
+<text x="239" y="1238" class="c2d">project config (ChangesConfig::load)</text>
+<rect x="58" y="1256" width="46" height="22" rx="11" class="c25"/>
+<text x="81" y="1271" class="c2b">FILE</text>
+<text x="114" y="1272" class="c2c M">.ccc/timeline.jsonl</text>
+<text x="288" y="1272" class="c2d">shared edit-step feed</text>
+<rect x="58" y="1290" width="46" height="22" rx="11" class="c25"/>
+<text x="81" y="1305" class="c2b">FILE</text>
+<text x="114" y="1306" class="c2c M">.gitignore</text>
+<text x="215" y="1306" class="c2d">ignore_path appends entries</text>
+<rect x="58" y="1324" width="46" height="22" rx="11" class="c25"/>
+<text x="81" y="1339" class="c2e">GIT</text>
+<text x="114" y="1340" class="c2c M">git diff --name-status / -U0</text>
+<text x="360" y="1340" class="c2d">changed files and lines</text>
+<rect x="58" y="1358" width="46" height="22" rx="11" class="c25"/>
+<text x="81" y="1373" class="c2e">GIT</text>
+<text x="114" y="1374" class="c2c M">origin/main → main → master</text>
+<text x="352" y="1374" class="c2d">resolve_base + merge-base</text>
+<rect x="610" y="1222" width="46" height="22" rx="11" class="c25"/>
+<text x="633" y="1237" class="c2e">GIT</text>
+<text x="666" y="1238" class="c2c M">git hash-object / cat-file</text>
+<text x="896" y="1238" class="c2d">step texts kept as blobs</text>
+<rect x="610" y="1256" width="46" height="22" rx="11" class="c0"/>
+<text x="633" y="1271" class="c2f">ENV</text>
+<text x="666" y="1272" class="c2c M">CCC_CACHE_DIR, CCC_DATA_DIR</text>
+<text x="904" y="1272" class="c2d">move cache / data dirs</text>
+<rect x="610" y="1290" width="46" height="22" rx="11" class="c0"/>
+<text x="633" y="1305" class="c2f">ENV</text>
+<text x="666" y="1306" class="c2c M">auth "env:NAME"</text>
+<text x="807" y="1306" class="c2d">bearer token for fetches</text>
+<rect x="610" y="1324" width="46" height="22" rx="11" class="c23"/>
+<text x="633" y="1339" class="c30">NET</text>
+<text x="666" y="1340" class="c2c M">curl (fetch_limited, download)</text>
+<text x="928" y="1340" class="c2d">size-capped, 20 s timeout</text>
+<rect x="610" y="1358" width="46" height="22" rx="11" class="c31"/>
+<text x="633" y="1373" class="c32">PROC</text>
+<text x="666" y="1374" class="c2c M">xdg-open / open / start</text>
+<text x="872" y="1374" class="c2d">open_in_browser</text>
+<path d="M40 1426H74" class="c33"/>
+<circle cx="40" cy="1426" r="3" class="c18"/>
+<polygon points="80,1426 73,1421.1 73,1430.9" class="ce"/>
+<text x="90" y="1430" class="c2d">call or import seen in the ccc code map (coloured by the calling layer)</text>
+<text x="1160" y="1430" class="c34">generated 2026-12-03 from the ccc code map</text>
+</svg>

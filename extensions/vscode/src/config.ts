@@ -12,6 +12,9 @@ export interface Cfg {
   // download a matching ccc release into extension storage when none is found
   autoInstall: boolean;
   baseRef: string | undefined;
+  // write Claude Code deny rules (Bash, WebFetch, WebSearch, built-in edits) so ccc's tools are the only way
+  // an agent changes code or reaches the web
+  agentRules: boolean;
   server: {
     autoStart: boolean;
     address: string;
@@ -72,6 +75,7 @@ export function readConfig(scope?: vscode.ConfigurationScope): Cfg {
     binaryPath: c.get<string>('binaryPath', '').trim(),
     autoInstall: c.get<boolean>('autoInstall', true),
     baseRef: baseRef.length > 0 ? baseRef : undefined,
+    agentRules: c.get<boolean>('agentRules', true),
     server: {
       autoStart: c.get<boolean>('server.autoStart', true),
       address: c.get<string>('server.address', '127.0.0.1').trim() || '127.0.0.1',

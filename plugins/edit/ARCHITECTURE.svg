@@ -1,0 +1,301 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="1903" viewBox="0 0 1200 1903" role="img" aria-labelledby="t d"><title id="t">ccc-edit architecture</title><desc id="d">The write half of ccc: edits staged from map handles, shown as a diff, written all-or-nothing and undoable.</desc><rect x="0" y="0" width="1200" height="1903" class="c3b"/><rect x="1" y="1" width="1198" height="1901" rx="20" class="c3c"/>
+<style>@import url('https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,800;0,900;1,800;1,900&amp;display=swap');text{font-family:ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji'}.M{font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace}.D{font-family:Montserrat, ui-sans-serif, system-ui, sans-serif}.c0{fill:#E0ECEB}.c1{font-size:11px;font-weight:600;fill:#36726F}.c2{font-size:13px;font-weight:500;fill:#737373}.c3{fill:#254346}.c4{font-size:32px;font-weight:800;fill:#0A0A0A}.c5{font-size:12.5px;font-weight:500;fill:#737373;text-anchor:end}.c6{font-size:16px;font-weight:400;fill:#525252}.c7{font-size:12px;font-weight:600;fill:#737373;letter-spacing:0.4px}.c8{fill:#FFFFFF;stroke:#E5E5E5;stroke-width:1}.c9{font-size:12px;font-weight:500;fill:#404040}.ca{fill:none;stroke:#A3A3A3;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:4 4}.cb{fill:#A3A3A3}.cc{font-size:11px;font-weight:500;fill:#737373}.cd{fill:#F0F6F5}.ce{fill:#36726F}.cf{font-size:12.5px;font-weight:700;fill:#FFFFFF;text-anchor:middle}.c10{font-size:12px;font-weight:800;fill:#254346;font-style:italic}.c11{fill:#F1F2F7}.c12{fill:#52577A}.c13{font-size:12px;font-weight:800;fill:#292B3D;font-style:italic}.c14{fill:#F7F2F5}.c15{fill:#72435E}.c16{font-size:12px;font-weight:800;fill:#432C3D;font-style:italic}.c17{fill:#F5F5F5}.c18{fill:#525252}.c19{font-size:12px;font-weight:800;fill:#262626;font-style:italic}.c1a{fill:none;stroke:#36726F;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;opacity:0.9}.c1b{fill:#FFFFFF;stroke:#36726F;stroke-width:1.6}.c1c{fill:#FFFFFF;stroke:#36726F;stroke-width:1.2}.c1d{font-size:11px;font-weight:600;fill:#404040;text-anchor:middle}.c1e{fill:none;stroke:#52577A;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;opacity:0.9}.c1f{fill:#FFFFFF;stroke:#52577A;stroke-width:1.6}.c20{fill:#FFFFFF;stroke:#52577A;stroke-width:1.2}.c21{fill:none;stroke:#525252;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;opacity:0.9}.c22{fill:#FFFFFF;stroke:#525252;stroke-width:1.6}.c23{fill:#FFFFFF;stroke:#525252;stroke-width:1.2}.c24{fill:#000000;opacity:0.05}.c25{font-size:15px;font-weight:600;fill:#0A0A0A}.c26{font-size:11px;font-weight:500;fill:#A3A3A3}.c27{font-size:12.5px;font-weight:400;fill:#525252}.c28{font-size:11px;font-weight:500;fill:#36726F}.c29{fill:#E0E2EC}.c2a{font-size:11px;font-weight:500;fill:#52577A}.c2b{fill:#ECE3E8}.c2c{font-size:11px;font-weight:500;fill:#72435E}.c2d{font-size:11px;font-weight:500;fill:#525252}.c2e{font-size:12px;font-weight:500;fill:#36726F}.c2f{fill:#F5F5F5;stroke:#E5E5E5;stroke-width:1}.c30{font-size:12px;font-weight:500;fill:#525252}.c31{font-size:16px;font-weight:800;fill:#0A0A0A}.c32{font-size:12.5px;font-weight:400;fill:#737373}.c33{font-size:10px;font-weight:700;fill:#525252;text-anchor:middle;letter-spacing:0.6px}.c34{font-size:12.5px;font-weight:600;fill:#0A0A0A}.c35{font-size:12px;font-weight:400;fill:#737373}.c36{font-size:10px;font-weight:700;fill:#36726F;text-anchor:middle;letter-spacing:0.6px}.c37{font-size:10px;font-weight:700;fill:#72435E;text-anchor:middle;letter-spacing:0.6px}.c38{font-size:10px;font-weight:700;fill:#432C3D;text-anchor:middle;letter-spacing:0.6px}.c39{fill:none;stroke:#36726F;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.c3a{font-size:12px;font-weight:400;fill:#A3A3A3;text-anchor:end}.c3b{fill:#FAFAFA}.c3c{fill:none;stroke:#E5E5E5;stroke-width:1}</style>
+<rect x="40" y="40" width="68" height="22" rx="11" class="c0"/><text x="51" y="55" class="c1">PLUGIN</text>
+<text x="120" y="56" class="c2 M">plugins/edit/</text>
+<a xlink:href="https://runccc.dev"><title>RUN CCC</title><rect x="976" y="36" width="184" height="52" rx="12" class="c3"/><image x="993" y="45" width="150" height="33.5" xlink:href="data:image/png;base64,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"/></a>
+<text x="40" y="100" class="c4 D">ccc-edit</text>
+<text x="1160" y="110" class="c5">13 modules · 4 layers · 10 flows</text>
+<text x="40" y="136" class="c6">The write half of ccc: edits staged from map handles, shown as a diff, written all-or-nothing and undoable.</text>
+<text x="40" y="166" class="c7">USED BY</text>
+<rect x="114" y="149" width="234" height="26" rx="13" class="c8"/><text x="125" y="166" class="c9 M">plugins/server (edit_* tools)</text>
+<rect x="356" y="149" width="242" height="26" rx="13" class="c8"/><text x="367" y="166" class="c9 M">plugins/vis (reads its ledger)</text>
+<rect x="606" y="149" width="264" height="26" rx="13" class="c8"/><text x="617" y="166" class="c9 M">crates/prompts (reads its ledger)</text>
+<path d="M600 185V207" class="ca"/>
+<polygon points="600,213 595.8,207 604.2,207" class="cb"/>
+<text x="610" y="204" class="cc">calls into</text>
+<rect x="40" y="215" width="1120" height="1312" rx="12" class="c8"/>
+<rect x="50" y="237" width="1100" height="218" rx="10" class="cd"/>
+<rect x="50" y="251" width="4" height="190" rx="2" class="ce"/>
+<circle cx="80" cy="267" r="12" class="ce"/>
+<text x="80" y="272" class="cf">1</text>
+<text x="68" y="299" class="c10 D">ENTRY &amp; HOST</text>
+<text x="68" y="316" class="c10 D">LINK</text>
+<rect x="50" y="493" width="1100" height="218" rx="10" class="c11"/>
+<rect x="50" y="507" width="4" height="190" rx="2" class="c12"/>
+<circle cx="80" cy="523" r="12" class="c12"/>
+<text x="80" y="528" class="cf">2</text>
+<text x="68" y="555" class="c13 D">CHANGESETS &amp;</text>
+<text x="68" y="572" class="c13 D">OPERATIONS</text>
+<rect x="50" y="801" width="1100" height="424" rx="10" class="c14"/>
+<rect x="50" y="815" width="4" height="396" rx="2" class="c15"/>
+<circle cx="80" cy="831" r="12" class="c15"/>
+<text x="80" y="836" class="cf">3</text>
+<text x="68" y="863" class="c16 D">SOURCE</text>
+<text x="68" y="880" class="c16 D">READING</text>
+<text x="68" y="897" class="c16 D">HELPERS</text>
+<rect x="50" y="1263" width="1100" height="218" rx="10" class="c17"/>
+<rect x="50" y="1277" width="4" height="190" rx="2" class="c18"/>
+<circle cx="80" cy="1293" r="12" class="c18"/>
+<text x="80" y="1298" class="cf">4</text>
+<text x="68" y="1325" class="c19 D">DISK WRITES &amp;</text>
+<text x="68" y="1342" class="c19 D">LEDGER</text>
+<path d="M794 439L794 452Q794 461 785 461L387 461Q378 461 378 470L378 501" class="c1a"/>
+<polygon points="377.7,508 372.8,501 382.6,501" class="ce"/>
+<circle cx="794" cy="439" r="3" class="c1b"/>
+<path d="M824 439L824 478Q824 487 815 487L682 487Q675 487 675 494L675 501" class="c1a"/>
+<polygon points="675,508 670.1,501 679.9,501" class="ce"/>
+<circle cx="824" cy="439" r="3" class="c1b"/>
+<path d="M854 439L854 452Q854 461 863 461L1108 461Q1117 461 1117 470L1117 1222Q1117 1231 1108 1231L699 1231Q690 1231 690 1240L690 1271" class="c1a"/>
+<polygon points="690,1278 685.1,1271 694.9,1271" class="ce"/>
+<circle cx="854" cy="439" r="3" class="c1b"/>
+<path d="M645 695L645 760Q645 769 636 769L357 769Q348 769 348 760L348 703" class="c1e"/>
+<polygon points="347.7,696 342.8,703 352.6,703" class="c12"/>
+<circle cx="645" cy="695" r="3" class="c1f"/>
+<path d="M408 695L408 734Q408 743 417 743L521 743Q530 743 530 752L530 1016Q530 1025 539 1025L817 1025Q824 1025 824 1032L824 1039" class="c1e"/>
+<polygon points="823.7,1046 818.8,1039 828.6,1039" class="c12"/>
+<circle cx="408" cy="695" r="3" class="c1f"/>
+<path d="M378 695L378 734Q378 743 369 743L242 743Q233 743 233 752L233 1248Q233 1257 242 1257L653 1257Q660 1257 660 1264L660 1271" class="c1e"/>
+<polygon points="660,1278 655.1,1271 664.9,1271" class="c12"/>
+<circle cx="378" cy="695" r="3" class="c1f"/>
+<path d="M675 695L675 786Q675 795 666 795L385 795Q378 795 378 802L378 809" class="c1e"/>
+<polygon points="377.7,816 372.8,809 382.6,809" class="c12"/>
+<circle cx="675" cy="695" r="3" class="c1f"/>
+<path d="M705 695L705 734Q705 743 696 743L684 743Q675 743 675 752L675 809" class="c1e"/>
+<polygon points="675,816 670.1,809 679.9,809" class="c12"/>
+<circle cx="705" cy="695" r="3" class="c1f"/>
+<path d="M972 695L972 708Q972 717 963 717L232 717Q224 717 224 726L224 1222Q224 1231 232 1231L369 1231Q378 1231 378 1240L378 1271" class="c1e"/>
+<polygon points="377.7,1278 372.8,1271 382.6,1271" class="c12"/>
+<circle cx="972" cy="695" r="3" class="c1f"/>
+<path d="M675 1465L675 1478Q675 1487 684 1487L965 1487Q972 1487 972 1480L972 1473" class="c21"/>
+<polygon points="972.3,1466 967.4,1473 977.2,1473" class="c18"/>
+<circle cx="675" cy="1465" r="3" class="c22"/>
+<rect x="391" y="255" width="271" height="186" rx="12" class="c24"/>
+<rect x="391" y="253" width="271" height="186" rx="12" class="c8"/>
+<path d="M393.4 257A12.5 12.5 0 0 1 403 252.5H650A12.5 12.5 0 0 1 659.6 257Z" class="ce"/>
+<text x="405" y="285" class="c25">main</text>
+<text x="405" y="303" class="c26 M">src/main.rs</text>
+<text x="405" y="328" class="c27">Plugin binary; applies global flags, then</text>
+<text x="405" y="345" class="c27">serves host calls</text>
+<rect x="405" y="355" width="63" height="20" rx="10" class="c0"/>
+<text x="413" y="369" class="c28 M">fn main</text>
+<rect x="405" y="379" width="63" height="20" rx="10" class="c0"/>
+<text x="413" y="393" class="c28 M">fn info</text>
+<rect x="405" y="403" width="70" height="20" rx="10" class="c0"/>
+<text x="413" y="417" class="c28 M">fn apply</text>
+<rect x="688" y="255" width="271" height="186" rx="12" class="c24"/>
+<rect x="688" y="253" width="271" height="186" rx="12" class="c8"/>
+<path d="M690.4 257A12.5 12.5 0 0 1 700 252.5H947A12.5 12.5 0 0 1 956.6 257Z" class="ce"/>
+<text x="702" y="285" class="c25">extension</text>
+<text x="702" y="303" class="c26 M">src/extension.rs</text>
+<text x="702" y="328" class="c27">Answers host calls, keeps a project</text>
+<text x="702" y="345" class="c27">map, dispatches tools</text>
+<rect x="702" y="355" width="83" height="20" rx="10" class="c0"/>
+<text x="710" y="369" class="c28 M">fn handler</text>
+<rect x="702" y="379" width="117" height="20" rx="10" class="c0"/>
+<text x="710" y="393" class="c28 M">fn Served::call</text>
+<rect x="702" y="403" width="70" height="20" rx="10" class="c0"/>
+<text x="710" y="417" class="c28 M">fn tools</text>
+<rect x="242" y="511" width="271" height="186" rx="12" class="c24"/>
+<rect x="242" y="509" width="271" height="186" rx="12" class="c8"/>
+<path d="M244.4 513A12.5 12.5 0 0 1 254 508.5H501A12.5 12.5 0 0 1 510.6 513Z" class="c12"/>
+<text x="256" y="541" class="c25">edit</text>
+<text x="256" y="559" class="c26 M">src/edit.rs</text>
+<text x="256" y="584" class="c27">Handles, changesets and staging</text>
+<text x="256" y="601" class="c27">shared by every tool</text>
+<rect x="256" y="611" width="97" height="20" rx="10" class="c29"/>
+<text x="264" y="625" class="c2a M">struct Store</text>
+<rect x="256" y="635" width="123" height="20" rx="10" class="c29"/>
+<text x="264" y="649" class="c2a M">struct ResultSet</text>
+<rect x="256" y="659" width="76" height="20" rx="10" class="c29"/>
+<text x="264" y="673" class="c2a M">fn staged</text>
+<rect x="539" y="511" width="271" height="186" rx="12" class="c24"/>
+<rect x="539" y="509" width="271" height="186" rx="12" class="c8"/>
+<path d="M541.4 513A12.5 12.5 0 0 1 551 508.5H798A12.5 12.5 0 0 1 807.6 513Z" class="c12"/>
+<text x="553" y="541" class="c25">symbols</text>
+<text x="553" y="559" class="c26 M">src/edit/symbols.rs</text>
+<text x="553" y="584" class="c27">Rename, replace, delete and insert at</text>
+<text x="553" y="601" class="c27">handle sites</text>
+<rect x="553" y="611" width="76" height="20" rx="10" class="c29"/>
+<text x="561" y="625" class="c2a M">fn rename</text>
+<rect x="553" y="635" width="83" height="20" rx="10" class="c29"/>
+<text x="561" y="649" class="c2a M">fn replace</text>
+<rect x="553" y="659" width="76" height="20" rx="10" class="c29"/>
+<text x="561" y="673" class="c2a M">fn delete</text>
+<rect x="837" y="511" width="271" height="186" rx="12" class="c24"/>
+<rect x="837" y="509" width="271" height="186" rx="12" class="c8"/>
+<path d="M839.4 513A12.5 12.5 0 0 1 849 508.5H1096A12.5 12.5 0 0 1 1105.6 513Z" class="c12"/>
+<text x="851" y="541" class="c25">files</text>
+<text x="851" y="559" class="c26 M">src/edit/files.rs</text>
+<text x="851" y="584" class="c27">Plain text writes and file or directory</text>
+<text x="851" y="601" class="c27">moves</text>
+<rect x="851" y="611" width="63" height="20" rx="10" class="c29"/>
+<text x="859" y="625" class="c2a M">fn text</text>
+<rect x="851" y="635" width="97" height="20" rx="10" class="c29"/>
+<text x="859" y="649" class="c2a M">fn move_path</text>
+<rect x="242" y="819" width="271" height="186" rx="12" class="c24"/>
+<rect x="242" y="817" width="271" height="186" rx="12" class="c8"/>
+<path d="M244.4 821A12.5 12.5 0 0 1 254 816.5H501A12.5 12.5 0 0 1 510.6 821Z" class="c15"/>
+<text x="256" y="849" class="c25">syntax</text>
+<text x="256" y="867" class="c26 M">src/edit/syntax.rs</text>
+<text x="256" y="892" class="c27">Tree-sitter: identifiers, definitions,</text>
+<text x="256" y="909" class="c27">calls, imports</text>
+<rect x="256" y="919" width="76" height="20" rx="10" class="c2b"/>
+<text x="264" y="933" class="c2c M">fn parsed</text>
+<rect x="256" y="943" width="76" height="20" rx="10" class="c2b"/>
+<text x="264" y="957" class="c2c M">fn idents</text>
+<rect x="256" y="967" width="103" height="20" rx="10" class="c2b"/>
+<text x="264" y="981" class="c2c M">fn definition</text>
+<rect x="539" y="819" width="271" height="186" rx="12" class="c24"/>
+<rect x="539" y="817" width="271" height="186" rx="12" class="c8"/>
+<path d="M541.4 821A12.5 12.5 0 0 1 551 816.5H798A12.5 12.5 0 0 1 807.6 821Z" class="c15"/>
+<text x="553" y="849" class="c25">sweep</text>
+<text x="553" y="867" class="c26 M">src/edit/sweep.rs</text>
+<text x="553" y="892" class="c27">Every same-named identifier and</text>
+<text x="553" y="909" class="c27">mention, project-wide</text>
+<rect x="553" y="919" width="70" height="20" rx="10" class="c2b"/>
+<text x="561" y="933" class="c2c M">fn sweep</text>
+<rect x="837" y="819" width="271" height="186" rx="12" class="c24"/>
+<rect x="837" y="817" width="271" height="186" rx="12" class="c8"/>
+<path d="M839.4 821A12.5 12.5 0 0 1 849 816.5H1096A12.5 12.5 0 0 1 1105.6 821Z" class="c15"/>
+<text x="851" y="849" class="c25">names</text>
+<text x="851" y="867" class="c26 M">src/edit/names.rs</text>
+<text x="851" y="892" class="c27">Case-keeping name substitution; files</text>
+<text x="851" y="909" class="c27">tied to names</text>
+<rect x="851" y="919" width="103" height="20" rx="10" class="c2b"/>
+<text x="859" y="933" class="c2c M">fn substitute</text>
+<rect x="851" y="943" width="63" height="20" rx="10" class="c2b"/>
+<text x="859" y="957" class="c2c M">fn tied</text>
+<rect x="391" y="1049" width="271" height="162" rx="12" class="c24"/>
+<rect x="391" y="1047" width="271" height="162" rx="12" class="c8"/>
+<path d="M393.4 1051A12.5 12.5 0 0 1 403 1046.5H650A12.5 12.5 0 0 1 659.6 1051Z" class="c15"/>
+<text x="405" y="1079" class="c25">lines</text>
+<text x="405" y="1097" class="c26 M">src/edit/lines.rs</text>
+<text x="405" y="1122" class="c27">Line arithmetic, reindenting and</text>
+<text x="405" y="1139" class="c27">splicing text</text>
+<rect x="405" y="1149" width="76" height="20" rx="10" class="c2b"/>
+<text x="413" y="1163" class="c2c M">fn splice</text>
+<rect x="405" y="1173" width="90" height="20" rx="10" class="c2b"/>
+<text x="413" y="1187" class="c2c M">fn reindent</text>
+<rect x="688" y="1049" width="271" height="162" rx="12" class="c24"/>
+<rect x="688" y="1047" width="271" height="162" rx="12" class="c8"/>
+<path d="M690.4 1051A12.5 12.5 0 0 1 700 1046.5H947A12.5 12.5 0 0 1 956.6 1051Z" class="c15"/>
+<text x="702" y="1079" class="c25">diff</text>
+<text x="702" y="1097" class="c26 M">src/edit/diff.rs</text>
+<text x="702" y="1122" class="c27">Unified diff preview of a changeset</text>
+<rect x="702" y="1132" width="83" height="20" rx="10" class="c2b"/>
+<text x="710" y="1146" class="c2c M">fn preview</text>
+<rect x="242" y="1281" width="271" height="186" rx="12" class="c24"/>
+<rect x="242" y="1279" width="271" height="186" rx="12" class="c8"/>
+<path d="M244.4 1283A12.5 12.5 0 0 1 254 1278.5H501A12.5 12.5 0 0 1 510.6 1283Z" class="c18"/>
+<text x="256" y="1311" class="c25">confine</text>
+<text x="256" y="1329" class="c26 M">src/edit/confine.rs</text>
+<text x="256" y="1354" class="c27">Keeps paths inside the root; reads</text>
+<text x="256" y="1371" class="c27">and stages text</text>
+<rect x="256" y="1381" width="83" height="20" rx="10" class="c17"/>
+<text x="264" y="1395" class="c2d M">fn confine</text>
+<rect x="256" y="1405" width="56" height="20" rx="10" class="c17"/>
+<text x="264" y="1419" class="c2d M">fn put</text>
+<rect x="256" y="1429" width="83" height="20" rx="10" class="c17"/>
+<text x="264" y="1443" class="c2d M">fn text_of</text>
+<rect x="539" y="1281" width="271" height="186" rx="12" class="c24"/>
+<rect x="539" y="1279" width="271" height="186" rx="12" class="c8"/>
+<path d="M541.4 1283A12.5 12.5 0 0 1 551 1278.5H798A12.5 12.5 0 0 1 807.6 1283Z" class="c18"/>
+<text x="553" y="1311" class="c25">write</text>
+<text x="553" y="1329" class="c26 M">src/edit/write.rs</text>
+<text x="553" y="1354" class="c27">Applies, reverts or discards</text>
+<text x="553" y="1371" class="c27">changesets, all-or-nothing</text>
+<rect x="553" y="1381" width="70" height="20" rx="10" class="c17"/>
+<text x="561" y="1395" class="c2d M">fn apply</text>
+<rect x="553" y="1405" width="76" height="20" rx="10" class="c17"/>
+<text x="561" y="1419" class="c2d M">fn revert</text>
+<rect x="553" y="1429" width="97" height="20" rx="10" class="c17"/>
+<text x="561" y="1443" class="c2d M">fn write_all</text>
+<rect x="837" y="1281" width="271" height="186" rx="12" class="c24"/>
+<rect x="837" y="1279" width="271" height="186" rx="12" class="c8"/>
+<path d="M839.4 1283A12.5 12.5 0 0 1 849 1278.5H1096A12.5 12.5 0 0 1 1105.6 1283Z" class="c18"/>
+<text x="851" y="1311" class="c25">ledger</text>
+<text x="851" y="1329" class="c26 M">src/edit/ledger.rs</text>
+<text x="851" y="1354" class="c27">Appends applied or reverted</text>
+<text x="851" y="1371" class="c27">changesets to the ledger</text>
+<rect x="851" y="1381" width="123" height="20" rx="10" class="c17"/>
+<text x="859" y="1395" class="c2d M">fn ledger_append</text>
+<rect x="851" y="1405" width="117" height="20" rx="10" class="c17"/>
+<text x="859" y="1419" class="c2d M">fn ledger_entry</text>
+<rect x="537" y="451" width="97" height="20" rx="10" class="c1c"/>
+<text x="586" y="465" class="c1d">handles, Store</text>
+<rect x="706" y="477" width="87" height="20" rx="10" class="c1c"/>
+<text x="749" y="491" class="c1d">symbol tools</text>
+<rect x="938" y="451" width="95" height="20" rx="10" class="c1c"/>
+<text x="985" y="465" class="c1d">apply / revert</text>
+<rect x="466" y="759" width="61" height="20" rx="10" class="c20"/>
+<text x="496" y="773" class="c1d">staged()</text>
+<rect x="439" y="733" width="61" height="20" rx="10" class="c20"/>
+<text x="469" y="747" class="c1d">preview</text>
+<rect x="283" y="733" width="45" height="20" rx="10" class="c20"/>
+<text x="305" y="747" class="c1d">apply</text>
+<rect x="487" y="785" width="79" height="20" rx="10" class="c20"/>
+<text x="526" y="799" class="c1d">parse sites</text>
+<rect x="646" y="733" width="87" height="20" rx="10" class="c20"/>
+<text x="690" y="747" class="c1d">follow names</text>
+<rect x="555" y="707" width="86" height="20" rx="10" class="c20"/>
+<text x="598" y="721" class="c1d">check, stage</text>
+<rect x="797" y="1477" width="54" height="20" rx="10" class="c23"/>
+<text x="824" y="1491" class="c1d">append</text>
+<path d="M600 1527V1549" class="ca"/>
+<polygon points="600,1555 595.8,1549 604.2,1549" class="cb"/>
+<text x="610" y="1546" class="cc">builds on</text>
+<text x="40" y="1584" class="c7">DEPENDS ON</text>
+<rect x="138" y="1567" width="117" height="26" rx="13" class="c0"/><text x="149" y="1584" class="c2e M">crates/plugin</text>
+<rect x="263" y="1567" width="103" height="26" rx="13" class="c0"/><text x="274" y="1584" class="c2e M">crates/core</text>
+<rect x="374" y="1567" width="103" height="26" rx="13" class="c0"/><text x="385" y="1584" class="c2e M">crates/lang</text>
+<rect x="484" y="1567" width="95" height="26" rx="13" class="c0"/><text x="495" y="1584" class="c2e M">crates/map</text>
+<rect x="587" y="1567" width="124" height="26" rx="13" class="c0"/><text x="598" y="1584" class="c2e M">crates/prompts</text>
+<rect x="720" y="1567" width="103" height="26" rx="13" class="c2f"/><text x="731" y="1584" class="c30 M">tree-sitter</text>
+<rect x="830" y="1567" width="95" height="26" rx="13" class="c2f"/><text x="841" y="1584" class="c30 M">serde_json</text>
+<rect x="934" y="1567" width="66" height="26" rx="13" class="c2f"/><text x="945" y="1584" class="c30 M">chrono</text>
+<rect x="1008" y="1567" width="66" height="26" rx="13" class="c2f"/><text x="1019" y="1584" class="c30 M">anyhow</text>
+<rect x="40" y="1619" width="1120" height="230" rx="12" class="c8"/>
+<text x="58" y="1649" class="c31 D">Touches the outside world</text>
+<text x="328" y="1649" class="c32">what this plugin exposes, reads or writes</text>
+<rect x="58" y="1669" width="46" height="22" rx="11" class="c17"/>
+<text x="81" y="1684" class="c33">PROC</text>
+<text x="114" y="1684" class="c34 M">ccc-edit --ccc-serve</text>
+<text x="296" y="1684" class="c35">hello, tools, tool, record, rescanned</text>
+<rect x="58" y="1703" width="46" height="22" rx="11" class="c0"/>
+<text x="81" y="1718" class="c36">MCP</text>
+<text x="114" y="1718" class="c34 M">edit_rename · edit_replace</text>
+<text x="344" y="1718" class="c35">symbol edits from a handle</text>
+<rect x="58" y="1737" width="46" height="22" rx="11" class="c0"/>
+<text x="81" y="1752" class="c36">MCP</text>
+<text x="114" y="1752" class="c34 M">edit_delete · edit_insert</text>
+<text x="336" y="1752" class="c35">remove or add code at sites</text>
+<rect x="58" y="1771" width="46" height="22" rx="11" class="c0"/>
+<text x="81" y="1786" class="c36">MCP</text>
+<text x="114" y="1786" class="c34 M">edit_text · edit_move</text>
+<text x="304" y="1786" class="c35">any other write · move a path</text>
+<rect x="58" y="1805" width="46" height="22" rx="11" class="c0"/>
+<text x="81" y="1820" class="c36">MCP</text>
+<text x="114" y="1820" class="c34 M">edit_apply · edit_discard</text>
+<text x="336" y="1820" class="c35">write or drop a changeset</text>
+<rect x="610" y="1669" width="46" height="22" rx="11" class="c0"/>
+<text x="633" y="1684" class="c36">MCP</text>
+<text x="666" y="1684" class="c34 M">edit_revert</text>
+<text x="775" y="1684" class="c35">undo an applied changeset</text>
+<rect x="610" y="1703" width="46" height="22" rx="11" class="c2b"/>
+<text x="633" y="1718" class="c37">FILE</text>
+<text x="666" y="1718" class="c34 M">project files</text>
+<text x="791" y="1718" class="c35">temp file + atomic rename; never .git</text>
+<rect x="610" y="1737" width="46" height="22" rx="11" class="c2b"/>
+<text x="633" y="1752" class="c37">FILE</text>
+<text x="666" y="1752" class="c34 M">.ccc/edits.jsonl</text>
+<text x="815" y="1752" class="c35">ledger, appended on apply/revert</text>
+<rect x="610" y="1771" width="46" height="22" rx="11" class="c2b"/>
+<text x="633" y="1786" class="c38">GIT</text>
+<text x="666" y="1786" class="c34 M">ignore /.ccc/edits.jsonl</text>
+<text x="880" y="1786" class="c35">via core git::ignore_path</text>
+<path d="M40 1873H74" class="c39"/>
+<circle cx="40" cy="1873" r="3" class="c1b"/>
+<polygon points="80,1873 73,1868.1 73,1877.9" class="ce"/>
+<text x="90" y="1877" class="c35">call or import seen in the ccc code map (coloured by the calling layer)</text>
+<text x="1160" y="1877" class="c3a">generated 2026-12-03 from the ccc code map</text>
+</svg>

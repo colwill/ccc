@@ -1,0 +1,16 @@
+[package]
+name = "ccc-security"
+description = "ccc's security findings in a project's own code: rule-based static analysis and secret detection"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+ccc-core.workspace = true
+ccc-lang.workspace = true
+ccc-map.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tree-sitter.workspace = true

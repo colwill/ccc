@@ -1,0 +1,24 @@
+[package]
+name = "ccc-changes"
+description = "ccc's branch report: changed code grouped by service, the tests to trigger, and what else the branch moved"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+ccc-core.workspace = true
+ccc-lang.workspace = true
+ccc-map.workspace = true
+ccc-contracts.workspace = true
+ccc-coverage.workspace = true
+ccc-security.workspace = true
+ccc-deps.workspace = true
+ccc-telemetry.workspace = true
+ccc-prompts.workspace = true
+anyhow.workspace = true
+globset.workspace = true
+ignore.workspace = true
+serde.workspace = true
+serde_json.workspace = true

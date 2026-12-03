@@ -12,6 +12,11 @@ name: Release Code Change Capture
 # Xcode's clang ships both backends. Windows targets both build on the x64
 # runner: MSVC ships an ARM64 cross-compiler. install.sh covers Linux/macOS;
 # the .exe assets are for manual download.
+#
+# Every release also carries the latest build of each plugin (`plugins/`), per
+# platform, as `ccc-<name>-<version>-<os>-<arch>`, and `plugins.json` listing
+# them with their sha256 - `ccc add <plugin>` fetches from the release its ccc
+# came from (scripts/plugins-manifest.sh writes it).
 
 on:
   push:
@@ -97,18 +102,32 @@ jobs:
             cargo build --release --locked --target ${{ matrix.target }}
           fi
 
-      - name: Stage asset
+      # ccc itself, and every plugin the workspace built beside it as
+      # `plugin-<name>-<platform>` - the release job names each by its version
+      - name: Stage assets
         shell: bash
         run: |
-          src="target/${{ matrix.target }}/release/ccc"
+          out="target/${{ matrix.target }}/release"
+          plat="${{ matrix.asset }}"; plat="${plat#ccc-}"; plat="${plat%.exe}"
+          mkdir -p stage
+          src="$out/ccc"
           case "${{ matrix.asset }}" in *.exe) src="${src}.exe" ;; esac
-          cp "$src" "${{ matrix.asset }}"
+          cp "$src" "stage/${{ matrix.asset }}"
+          for f in "$out"/ccc-*; do
+            [ -f "$f" ] || continue
+            name="${f##*/ccc-}"
+            case "$name" in *.d|*.pdb|*.rlib) continue ;; esac
+            ext=""
+            case "$name" in *.exe) name="${name%.exe}"; ext=".exe" ;; esac
+            cp "$f" "stage/plugin-$name-$plat$ext"
+          done
+          ls -l stage
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.asset }}
-          path: ${{ matrix.asset }}
+          path: stage/*
           if-no-files-found: error
 
   release:
@@ -116,11 +135,20 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
       - name: Download artifacts
         uses: actions/download-artifact@v4
         with:
           path: assets
           merge-multiple: true
+
+      # every plugin's linux-x86_64 build (musl-static, so it runs here) says
+      # what it is; each build is named ccc-<name>-<version>-<platform> and
+      # listed with its sha256 in plugins.json, which `ccc add` reads
+      - name: Name plugins and write plugins.json
+        run: bash scripts/plugins-manifest.sh assets "${GITHUB_REF_NAME#v}"
 
       - name: Create release
         uses: softprops/action-gh-release@v2

@@ -1,0 +1,15 @@
+[package]
+name = "ccc-contracts"
+description = "ccc's service contracts: the rpcs .proto schemas declare and the code that implements or calls them"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+ccc-core.workspace = true
+ccc-lang.workspace = true
+ccc-map.workspace = true
+globset.workspace = true
+ignore.workspace = true

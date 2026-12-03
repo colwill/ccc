@@ -42,10 +42,31 @@ export interface ChangedFunction {
   file: string;
   function: string;
   lines: [number, number];
+  // a test is known to reach it, or it is a test - `unattributed` and `uncertain` are neither
   tested: boolean;
+  // ccc-changes/3: how a test reaches it - `reachable` is through its callers, `distance` calls up;
+  // `unattributed`: only test code naming no test reaches it; `uncertain`: only a call that may reach
+  // another definition does
+  coverage?: 'direct' | 'reachable' | 'unattributed' | 'uncertain' | 'untested' | 'test';
+  distance?: number;
+  reached_via?: string[];
+  reached_by?: TestedBySite[];
   tested_by: string[];
   tested_by_sites?: TestedBySite[];
+  // `uncertain` only: the tests whose call may reach it, or another definition instead
+  maybe_tested_by?: TestedBySite[];
+  // `unattributed` only: the test code that reaches it naming no test
+  unattributed?: UnattributedSite[];
   called_from: string[];
+}
+
+// test code that reaches a function without naming a test a runner selects
+export interface UnattributedSite {
+  file: string;
+  line: number;
+  language: string;
+  // the helper no test is seen calling; absent for a file's top level
+  helper?: string;
 }
 
 export type Arity = 'niladic' | 'monadic' | 'dyadic' | 'variadic';
@@ -80,10 +101,14 @@ export interface TestedBySite {
   file: string;
   line: number;
   language: string;
-  // observed | receiver-type | same-file | same-package | import | qualifier | rpc | name-only
+  // observed | receiver-type | same-file | same-package | import | qualifier | rpc - the weakest link on the way
   evidence: string;
   // how many times a recorded run saw the test run the function - observed rows from a probe that counts
   calls?: number;
+  // the test helper whose call reaches the function, when the test does not call it itself
+  via?: string;
+  // the class the test is a method of
+  owner?: string;
 }
 
 export interface ChangedFile {
@@ -150,40 +175,8 @@ export interface ServiceSite {
   caller_file: string;
   caller_line: number;
   calls_on: { name: string; file: string; line: number; service: string | null }[];
-  // set on annotated crossings only
-  transport?: string;
-  // the far side is a peer repository, not a service in this repo
-  external?: boolean;
   target_function?: string | null;
   via?: string;
-}
-
-// a peer repository named in `.ccc/map.json` `externals`
-export interface ExternalRepo {
-  name: string;
-  repo: string | null;
-  language: string | null;
-  // how it was reached: "path ../billing" or "surface https://…"
-  source: string;
-  resolved: boolean;
-  error: string | null;
-  generated: string | null;
-  provides: number;
-  consumes: number;
-}
-
-// a `ccc:calls` joined to a `ccc:serves` - here or in another repository
-export interface Crossing {
-  key: string;
-  transport: string;
-  from: string;
-  to: string;
-  file: string;
-  line: number;
-  function: string;
-  external: boolean;
-  // null when nothing anywhere serves this key
-  remote: { function: string; file: string; line: number; service: string | null } | null;
 }
 
 export interface ServicesEdge {
@@ -205,22 +198,60 @@ export interface ServicesSection {
   services: { name: string; globs: string[]; files: number; funcs: number; paths: string[] }[];
   edges: ServicesEdge[];
   unassigned_files: string[];
-  externals?: ExternalRepo[];
-  external_names?: string[];
-  crossings?: Crossing[];
 }
 
 export interface TestRun {
   test: string;
-  // the test function's own definition site
+  // the class it is a method of
+  owner?: string;
+  // the test's own definition site - a registered test's registration
   file: string;
   line: number;
   language: string;
-  // call hops from the test to the change; 0 is a direct reference
+  // call hops from the change to what the test reaches; 0 when it reaches a changed function, or changed itself
   distance: number;
-  // changed-function NAMES this test reaches, capped at 8
+  // changed-function NAMES (or their callers') this test reaches, capped at 8
+  covers: string[];
+  // the strongest tie behind it - `observed` when a recorded run saw it; null when only its own edit put it here
+  evidence?: string | null;
+  // the test itself changed
+  changed?: boolean;
+  // the changed test helpers it calls
+  helpers?: string[];
+  reason: string;
+}
+
+// a test whose call may reach the change, or another definition instead - never in `run`
+export interface TriggerMaybe {
+  test: string;
+  owner?: string;
+  file: string;
+  line: number;
+  language: string;
   covers: string[];
   reason: string;
+}
+
+// test code that reaches the change naming no test a runner selects
+export interface TriggerUnattributed {
+  file: string;
+  line: number;
+  language: string;
+  helper?: string;
+  covers: string[];
+}
+
+// a change the call graph does not follow, so no test is tied to it
+export interface TriggerUnmapped {
+  kind: 'module_code' | 'definition' | 'deleted_function' | 'file';
+  file: string;
+  lines?: [number, number];
+  name?: string;
+  // `definition`: struct, const, ...
+  definition?: string;
+  // `file`: added, modified, deleted, ...
+  status?: string;
+  removed?: boolean;
 }
 
 export interface TriggerAdd {
@@ -233,9 +264,11 @@ export interface TriggerAdd {
 
 export interface TestCommand {
   language: string;
-  command: string;
+  // null where no runner selects these tests by name - `reason` says why
+  command: string | null;
   selects: number;
   caveat?: string;
+  reason?: string;
 }
 
 export interface TriggersSection {
@@ -246,6 +279,12 @@ export interface TriggersSection {
   uncommitted_files: string[];
   services_to_test: string[];
   run: TestRun[];
+  // what is said rather than run
+  uncertain?: TriggerMaybe[];
+  unattributed?: TriggerUnattributed[];
+  unmapped?: TriggerUnmapped[];
+  // false: something changed that `run` cannot answer for - only the full suite is sure to cover it
+  complete?: boolean;
   add: TriggerAdd[];
   commands: TestCommand[];
   total_tests: number;

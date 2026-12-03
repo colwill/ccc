@@ -277,6 +277,261 @@ dependencies = [
 ]
 
 [[package]]
+name = "ccc-agents"
+version = "1.0.0"
+dependencies = [
+ "anyhow",
+ "ccc-core",
+ "ccc-lang",
+ "ccc-map",
+ "ccc-plugin",
+ "ccc-prompts",
+ "chrono",
+ "clap",
+ "globset",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "ccc-changes"
+version = "2.0.0"
+dependencies = [
+ "anyhow",
+ "ccc-contracts",
+ "ccc-core",
+ "ccc-coverage",
+ "ccc-deps",
+ "ccc-lang",
+ "ccc-map",
+ "ccc-prompts",
+ "ccc-security",
+ "ccc-telemetry",
+ "globset",
+ "ignore",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "ccc-contracts"
+version = "2.0.0"
+dependencies = [
+ "ccc-core",
+ "ccc-lang",
+ "ccc-map",
+ "globset",
+ "ignore",
+]
+
+[[package]]
+name = "ccc-core"
+version = "2.0.0"
+dependencies = [
+ "anyhow",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "ccc-coverage"
+version = "2.0.0"
+dependencies = [
+ "anyhow",
+ "ccc-contracts",
+ "ccc-core",
+ "ccc-lang",
+ "ccc-map",
+ "globset",
+ "ignore",
+ "serde",
+ "serde_json",
+ "tree-sitter",
+]
+
+[[package]]
+name = "ccc-deps"
+version = "2.0.0"
+dependencies = [
+ "anyhow",
+ "ccc-core",
+ "ignore",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "ccc-edit"
+version = "1.0.0"
+dependencies = [
+ "anyhow",
+ "ccc-core",
+ "ccc-lang",
+ "ccc-map",
+ "ccc-plugin",
+ "ccc-prompts",
+ "chrono",
+ "serde_json",
+ "tree-sitter",
+]
+
+[[package]]
+name = "ccc-insights"
+version = "2.0.0"
+dependencies = [
+ "anyhow",
+ "ccc-changes",
+ "ccc-contracts",
+ "ccc-core",
+ "ccc-coverage",
+ "ccc-lang",
+ "ccc-map",
+ "serde_json",
+]
+
+[[package]]
+name = "ccc-lang"
+version = "2.0.0"
+dependencies = [
+ "serde",
+ "tree-sitter",
+ "tree-sitter-c",
+ "tree-sitter-c-sharp",
+ "tree-sitter-cpp",
+ "tree-sitter-go",
+ "tree-sitter-javascript",
+ "tree-sitter-odin",
+ "tree-sitter-proto",
+ "tree-sitter-python",
+ "tree-sitter-rust",
+ "tree-sitter-typescript",
+ "tree-sitter-zig",
+]
+
+[[package]]
+name = "ccc-map"
+version = "2.0.0"
+dependencies = [
+ "anyhow",
+ "ccc-core",
+ "ccc-lang",
+ "chrono",
+ "ignore",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tiktoken-rs",
+]
+
+[[package]]
+name = "ccc-plugin"
+version = "2.0.0"
+dependencies = [
+ "anyhow",
+ "base64",
+ "ccc-core",
+ "clap",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+]
+
+[[package]]
+name = "ccc-prompts"
+version = "2.0.0"
+dependencies = [
+ "anyhow",
+ "ccc-core",
+ "ccc-security",
+ "chrono",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "ccc-replay"
+version = "1.0.0"
+dependencies = [
+ "age",
+ "age-core",
+ "anyhow",
+ "base64",
+ "ccc-core",
+ "ccc-plugin",
+ "ccc-prompts",
+ "ccc-security",
+ "clap",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tiny_http",
+]
+
+[[package]]
+name = "ccc-security"
+version = "2.0.0"
+dependencies = [
+ "ccc-core",
+ "ccc-lang",
+ "ccc-map",
+ "serde",
+ "serde_json",
+ "tree-sitter",
+]
+
+[[package]]
+name = "ccc-server"
+version = "1.0.0"
+dependencies = [
+ "anyhow",
+ "ccc-agents",
+ "ccc-changes",
+ "ccc-contracts",
+ "ccc-core",
+ "ccc-coverage",
+ "ccc-deps",
+ "ccc-edit",
+ "ccc-insights",
+ "ccc-lang",
+ "ccc-map",
+ "ccc-plugin",
+ "ccc-prompts",
+ "ccc-security",
+ "ccc-vis",
+ "clap",
+ "serde",
+ "serde_json",
+ "tiny_http",
+]
+
+[[package]]
+name = "ccc-telemetry"
+version = "2.0.0"
+dependencies = [
+ "ccc-core",
+ "ccc-lang",
+ "serde",
+ "tree-sitter",
+]
+
+[[package]]
+name = "ccc-vis"
+version = "1.0.0"
+dependencies = [
+ "anyhow",
+ "ccc-agents",
+ "ccc-contracts",
+ "ccc-core",
+ "ccc-insights",
+ "ccc-lang",
+ "ccc-map",
+ "ccc-plugin",
+ "ccc-prompts",
+ "serde_json",
+ "tree-sitter",
+]
+
+[[package]]
 name = "cfg-if"
 version = "1.0.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -378,34 +633,24 @@ checksum = "c8d4a3bb8b1e0c1050499d1815f5ab16d04f0959b233085fb31653fbfc9d98f9"
 
 [[package]]
 name = "codecache"
-version = "1.8.0"
+version = "2.0.0"
 dependencies = [
- "age",
- "age-core",
  "anyhow",
- "base64",
- "chrono",
+ "ccc-changes",
+ "ccc-contracts",
+ "ccc-core",
+ "ccc-coverage",
+ "ccc-deps",
+ "ccc-insights",
+ "ccc-lang",
+ "ccc-map",
+ "ccc-plugin",
+ "ccc-prompts",
+ "ccc-security",
+ "ccc-telemetry",
  "clap",
  "crossbeam-epoch",
- "globset",
- "ignore",
- "serde",
  "serde_json",
- "sha2 0.10.9",
- "tiktoken-rs",
- "tiny_http",
- "tree-sitter",
- "tree-sitter-c",
- "tree-sitter-c-sharp",
- "tree-sitter-cpp",
- "tree-sitter-go",
- "tree-sitter-javascript",
- "tree-sitter-odin",
- "tree-sitter-proto",
- "tree-sitter-python",
- "tree-sitter-rust",
- "tree-sitter-typescript",
- "tree-sitter-zig",
 ]
 
 [[package]]

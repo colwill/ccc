@@ -3,7 +3,7 @@ import type { Cfg } from './config';
 import type { Anchor, FileHints, HintIndex, HintKind, LineHint } from './model';
 import type { FileStructure } from './types';
 
-const KINDS: HintKind[] = ['untested', 'tested', 'test-code', 'outbound', 'inbound', 'hot', 'cycle'];
+const KINDS: HintKind[] = ['untested', 'uncertain', 'tested', 'test-code', 'outbound', 'inbound', 'hot', 'cycle'];
 
 
 // gutter icon file stem showing direction of deps
@@ -16,6 +16,7 @@ const GUTTER_ICON: Partial<Record<HintKind, string>> = {
 // badge colours are ThemeColor only
 const BADGE_COLOR: Record<HintKind, string> = {
   untested: 'editorWarning.foreground',
+  uncertain: 'editorInfo.foreground',
   tested: 'charts.green',
   'test-code': 'descriptionForeground',
   outbound: 'charts.purple',

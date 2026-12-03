@@ -1,0 +1,168 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="1377" viewBox="0 0 1200 1377" role="img" aria-labelledby="t d"><title id="t">ccc-map architecture</title><desc id="d">Walks a project, parses every file in parallel (reusing a disk parse cache) and renders the code map.</desc><rect x="0" y="0" width="1200" height="1377" class="c31"/><rect x="1" y="1" width="1198" height="1375" rx="20" class="c32"/>
+<style>@import url('https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,800;0,900;1,800;1,900&amp;display=swap');text{font-family:ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji'}.M{font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace}.D{font-family:Montserrat, ui-sans-serif, system-ui, sans-serif}.c0{fill:#E0ECEB}.c1{font-size:11px;font-weight:600;fill:#36726F}.c2{font-size:13px;font-weight:500;fill:#737373}.c3{fill:#254346}.c4{font-size:32px;font-weight:800;fill:#0A0A0A}.c5{font-size:12.5px;font-weight:500;fill:#737373;text-anchor:end}.c6{font-size:16px;font-weight:400;fill:#525252}.c7{font-size:12px;font-weight:600;fill:#737373;letter-spacing:0.4px}.c8{fill:#FFFFFF;stroke:#E5E5E5;stroke-width:1}.c9{font-size:12px;font-weight:500;fill:#404040}.ca{fill:none;stroke:#A3A3A3;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:4 4}.cb{fill:#A3A3A3}.cc{font-size:11px;font-weight:500;fill:#737373}.cd{fill:#F0F6F5}.ce{fill:#36726F}.cf{font-size:12.5px;font-weight:700;fill:#FFFFFF;text-anchor:middle}.c10{font-size:12px;font-weight:800;fill:#254346;font-style:italic}.c11{fill:#F1F2F7}.c12{fill:#52577A}.c13{font-size:12px;font-weight:800;fill:#292B3D;font-style:italic}.c14{fill:#F7F2F5}.c15{fill:#72435E}.c16{font-size:12px;font-weight:800;fill:#432C3D;font-style:italic}.c17{fill:none;stroke:#36726F;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;opacity:0.9}.c18{fill:#FFFFFF;stroke:#36726F;stroke-width:1.6}.c19{fill:#FFFFFF;stroke:#36726F;stroke-width:1.2}.c1a{font-size:11px;font-weight:600;fill:#404040;text-anchor:middle}.c1b{fill:#000000;opacity:0.05}.c1c{font-size:15px;font-weight:600;fill:#0A0A0A}.c1d{font-size:11px;font-weight:500;fill:#A3A3A3}.c1e{font-size:12.5px;font-weight:400;fill:#525252}.c1f{font-size:11px;font-weight:500;fill:#36726F}.c20{fill:#E0E2EC}.c21{font-size:11px;font-weight:500;fill:#52577A}.c22{fill:#ECE3E8}.c23{font-size:11px;font-weight:500;fill:#72435E}.c24{font-size:12px;font-weight:500;fill:#36726F}.c25{fill:#F5F5F5;stroke:#E5E5E5;stroke-width:1}.c26{font-size:12px;font-weight:500;fill:#525252}.c27{font-size:16px;font-weight:800;fill:#0A0A0A}.c28{font-size:12.5px;font-weight:400;fill:#737373}.c29{fill:#F5F5F5}.c2a{font-size:10px;font-weight:700;fill:#262626;text-anchor:middle;letter-spacing:0.6px}.c2b{font-size:12.5px;font-weight:600;fill:#0A0A0A}.c2c{font-size:12px;font-weight:400;fill:#737373}.c2d{font-size:10px;font-weight:700;fill:#72435E;text-anchor:middle;letter-spacing:0.6px}.c2e{font-size:10px;font-weight:700;fill:#432C3D;text-anchor:middle;letter-spacing:0.6px}.c2f{fill:none;stroke:#36726F;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.c30{font-size:12px;font-weight:400;fill:#A3A3A3;text-anchor:end}.c31{fill:#FAFAFA}.c32{fill:none;stroke:#E5E5E5;stroke-width:1}</style>
+<rect x="40" y="40" width="60" height="22" rx="11" class="c0"/><text x="51" y="55" class="c1">CRATE</text>
+<text x="112" y="56" class="c2 M">crates/map/</text>
+<a xlink:href="https://runccc.dev"><title>RUN CCC</title><rect x="976" y="36" width="184" height="52" rx="12" class="c3"/><image x="993" y="45" width="150" height="33.5" xlink:href="data:image/png;base64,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"/></a>
+<text x="40" y="100" class="c4 D">ccc-map</text>
+<text x="1160" y="110" class="c5">5 modules · 3 layers · 4 flows</text>
+<text x="40" y="136" class="c6">Walks a project, parses every file in parallel (reusing a disk parse cache) and renders the code map.</text>
+<text x="40" y="166" class="c7">USED BY</text>
+<rect x="114" y="149" width="124" height="26" rx="13" class="c8"/><text x="125" y="166" class="c9 M">crates/changes</text>
+<rect x="246" y="149" width="139" height="26" rx="13" class="c8"/><text x="257" y="166" class="c9 M">crates/contracts</text>
+<rect x="394" y="149" width="132" height="26" rx="13" class="c8"/><text x="405" y="166" class="c9 M">crates/coverage</text>
+<rect x="533" y="149" width="132" height="26" rx="13" class="c8"/><text x="544" y="166" class="c9 M">crates/insights</text>
+<rect x="673" y="149" width="132" height="26" rx="13" class="c8"/><text x="684" y="166" class="c9 M">crates/security</text>
+<rect x="813" y="149" width="124" height="26" rx="13" class="c8"/><text x="824" y="166" class="c9 M">plugins/agents</text>
+<rect x="945" y="149" width="110" height="26" rx="13" class="c8"/><text x="956" y="166" class="c9 M">plugins/edit</text>
+<rect x="114" y="183" width="124" height="26" rx="13" class="c8"/><text x="125" y="200" class="c9 M">plugins/server</text>
+<rect x="246" y="183" width="103" height="26" rx="13" class="c8"/><text x="257" y="200" class="c9 M">plugins/vis</text>
+<rect x="357" y="183" width="139" height="26" rx="13" class="c8"/><text x="368" y="200" class="c9 M">src (ccc binary)</text>
+<path d="M600 219V241" class="ca"/>
+<polygon points="600,247 595.8,241 604.2,241" class="cb"/>
+<text x="610" y="238" class="cc">calls into</text>
+<rect x="40" y="249" width="1120" height="786" rx="12" class="c8"/>
+<rect x="50" y="271" width="1100" height="218" rx="10" class="cd"/>
+<rect x="50" y="285" width="4" height="190" rx="2" class="ce"/>
+<circle cx="80" cy="301" r="12" class="ce"/>
+<text x="80" y="306" class="cf">1</text>
+<text x="68" y="333" class="c10 D">DISCOVERY</text>
+<rect x="50" y="553" width="1100" height="218" rx="10" class="c11"/>
+<rect x="50" y="567" width="4" height="190" rx="2" class="c12"/>
+<circle cx="80" cy="583" r="12" class="c12"/>
+<text x="80" y="588" class="cf">2</text>
+<text x="68" y="615" class="c13 D">PARSING</text>
+<rect x="50" y="795" width="1100" height="218" rx="10" class="c14"/>
+<rect x="50" y="809" width="4" height="190" rx="2" class="c15"/>
+<circle cx="80" cy="825" r="12" class="c15"/>
+<text x="80" y="830" class="cf">3</text>
+<text x="68" y="857" class="c16 D">OUTPUT</text>
+<path d="M690 473L690 540Q690 547 682 547L682 547Q675 547 675 554L675 561" class="c17"/>
+<polygon points="675,568 670.1,561 679.9,561" class="ce"/>
+<circle cx="690" cy="473" r="3" class="c18"/>
+<path d="M630 473L630 486Q630 495 621 495L513 495Q504 495 504 504L504 774Q504 783 495 783L387 783Q378 783 378 792L378 803" class="c17"/>
+<polygon points="377.7,810 372.8,803 382.6,803" class="ce"/>
+<circle cx="630" cy="473" r="3" class="c18"/>
+<path d="M660 473L660 512Q660 521 651 521L539 521Q530 521 530 530L530 774Q530 783 539 783L666 783Q675 783 675 792L675 803" class="c17"/>
+<polygon points="675,810 670.1,803 679.9,803" class="ce"/>
+<circle cx="660" cy="473" r="3" class="c18"/>
+<path d="M720 473L720 486Q720 495 729 495L837 495Q846 495 846 504L846 774Q846 783 855 783L963 783Q972 783 972 792L972 803" class="c17"/>
+<polygon points="972.3,810 967.4,803 977.2,803" class="ce"/>
+<circle cx="720" cy="473" r="3" class="c18"/>
+<rect x="539" y="289" width="271" height="186" rx="12" class="c1b"/>
+<rect x="539" y="287" width="271" height="186" rx="12" class="c8"/>
+<path d="M541.4 291A12.5 12.5 0 0 1 551 286.5H798A12.5 12.5 0 0 1 807.6 291Z" class="ce"/>
+<text x="553" y="319" class="c1c">scan</text>
+<text x="553" y="337" class="c1d M">src/scan.rs</text>
+<text x="553" y="362" class="c1e">Finds source files and parses them in</text>
+<text x="553" y="379" class="c1e">parallel into FileCaches</text>
+<rect x="553" y="389" width="63" height="20" rx="10" class="c0"/>
+<text x="561" y="403" class="c1f M">fn scan</text>
+<rect x="553" y="413" width="117" height="20" rx="10" class="c0"/>
+<text x="561" y="427" class="c1f M">fn build_caches</text>
+<rect x="553" y="437" width="90" height="20" rx="10" class="c0"/>
+<text x="561" y="451" class="c1f M">fn read_one</text>
+<rect x="539" y="571" width="271" height="186" rx="12" class="c1b"/>
+<rect x="539" y="569" width="271" height="186" rx="12" class="c8"/>
+<path d="M541.4 573A12.5 12.5 0 0 1 551 568.5H798A12.5 12.5 0 0 1 807.6 573Z" class="c12"/>
+<text x="553" y="601" class="c1c">parse_cache</text>
+<text x="553" y="619" class="c1d M">src/parse_cache.rs</text>
+<text x="553" y="644" class="c1e">Keeps parse results on disk, keyed by</text>
+<text x="553" y="661" class="c1e">content hash</text>
+<rect x="553" y="671" width="130" height="20" rx="10" class="c20"/>
+<text x="561" y="685" class="c21 M">struct ParseCache</text>
+<rect x="553" y="695" width="76" height="20" rx="10" class="c20"/>
+<text x="561" y="709" class="c21 M">fn enable</text>
+<rect x="553" y="719" width="164" height="20" rx="10" class="c20"/>
+<text x="561" y="733" class="c21 M">fn ParseCache::extract</text>
+<rect x="242" y="813" width="271" height="186" rx="12" class="c1b"/>
+<rect x="242" y="811" width="271" height="186" rx="12" class="c8"/>
+<path d="M244.4 815A12.5 12.5 0 0 1 254 810.5H501A12.5 12.5 0 0 1 510.6 815Z" class="c15"/>
+<text x="256" y="843" class="c1c">naming</text>
+<text x="256" y="861" class="c1d M">src/naming.rs</text>
+<text x="256" y="886" class="c1e">Turns file paths into unique map entry</text>
+<text x="256" y="903" class="c1e">names</text>
+<rect x="256" y="913" width="103" height="20" rx="10" class="c22"/>
+<text x="264" y="927" class="c23 M">fn cache_name</text>
+<rect x="256" y="937" width="117" height="20" rx="10" class="c22"/>
+<text x="264" y="951" class="c23 M">fn display_name</text>
+<rect x="539" y="813" width="271" height="186" rx="12" class="c1b"/>
+<rect x="539" y="811" width="271" height="186" rx="12" class="c8"/>
+<path d="M541.4 815A12.5 12.5 0 0 1 551 810.5H798A12.5 12.5 0 0 1 807.6 815Z" class="c15"/>
+<text x="553" y="843" class="c1c">render</text>
+<text x="553" y="861" class="c1d M">src/render.rs</text>
+<text x="553" y="886" class="c1e">Renders per-file and index markdown</text>
+<text x="553" y="903" class="c1e">for the map</text>
+<rect x="553" y="913" width="110" height="20" rx="10" class="c22"/>
+<text x="561" y="927" class="c23 M">fn render_file</text>
+<rect x="553" y="937" width="117" height="20" rx="10" class="c22"/>
+<text x="561" y="951" class="c23 M">fn render_index</text>
+<rect x="837" y="813" width="271" height="186" rx="12" class="c1b"/>
+<rect x="837" y="811" width="271" height="186" rx="12" class="c8"/>
+<path d="M839.4 815A12.5 12.5 0 0 1 849 810.5H1096A12.5 12.5 0 0 1 1105.6 815Z" class="c15"/>
+<text x="851" y="843" class="c1c">tokenize</text>
+<text x="851" y="861" class="c1d M">src/tokenize.rs</text>
+<text x="851" y="886" class="c1e">Encodes the rendered map into</text>
+<text x="851" y="903" class="c1e">tiktoken token files</text>
+<rect x="851" y="913" width="90" height="20" rx="10" class="c22"/>
+<text x="859" y="927" class="c23 M">fn tokenize</text>
+<rect x="851" y="937" width="130" height="20" rx="10" class="c22"/>
+<text x="859" y="951" class="c23 M">struct TokenCache</text>
+<rect x="851" y="961" width="103" height="20" rx="10" class="c22"/>
+<text x="859" y="975" class="c23 M">enum Encoding</text>
+<rect x="635" y="537" width="95" height="20" rx="10" class="c19"/>
+<text x="682" y="551" class="c1a">reuses parses</text>
+<rect x="519" y="485" width="96" height="20" rx="10" class="c19"/>
+<text x="567" y="499" class="c1a">names entries</text>
+<rect x="535" y="511" width="121" height="20" rx="10" class="c19"/>
+<text x="595" y="525" class="c1a">renders markdown</text>
+<rect x="721" y="485" width="124" height="20" rx="10" class="c19"/>
+<text x="783" y="499" class="c1a">clears stale tokens</text>
+<path d="M600 1035V1057" class="ca"/>
+<polygon points="600,1063 595.8,1057 604.2,1057" class="cb"/>
+<text x="610" y="1054" class="cc">builds on</text>
+<text x="40" y="1092" class="c7">DEPENDS ON</text>
+<rect x="138" y="1075" width="103" height="26" rx="13" class="c0"/><text x="149" y="1092" class="c24 M">crates/core</text>
+<rect x="249" y="1075" width="103" height="26" rx="13" class="c0"/><text x="260" y="1092" class="c24 M">crates/lang</text>
+<rect x="359" y="1075" width="66" height="26" rx="13" class="c25"/><text x="370" y="1092" class="c26 M">ignore</text>
+<rect x="433" y="1075" width="103" height="26" rx="13" class="c25"/><text x="444" y="1092" class="c26 M">tiktoken-rs</text>
+<rect x="543" y="1075" width="51" height="26" rx="13" class="c25"/><text x="554" y="1092" class="c26 M">sha2</text>
+<rect x="603" y="1075" width="66" height="26" rx="13" class="c25"/><text x="614" y="1092" class="c26 M">chrono</text>
+<rect x="677" y="1075" width="95" height="26" rx="13" class="c25"/><text x="688" y="1092" class="c26 M">serde_json</text>
+<rect x="780" y="1075" width="66" height="26" rx="13" class="c25"/><text x="791" y="1092" class="c26 M">anyhow</text>
+<rect x="40" y="1127" width="1120" height="196" rx="12" class="c8"/>
+<text x="58" y="1157" class="c27 D">Touches the outside world</text>
+<text x="328" y="1157" class="c28">what this crate exposes, reads or writes</text>
+<rect x="58" y="1177" width="46" height="22" rx="11" class="c29"/>
+<text x="81" y="1192" class="c2a">CLI</text>
+<text x="114" y="1192" class="c2b M">ccc scan [--dir]</text>
+<text x="263" y="1192" class="c2c">writes the map only with --dir</text>
+<rect x="58" y="1211" width="46" height="22" rx="11" class="c22"/>
+<text x="81" y="1226" class="c2d">FILE</text>
+<text x="114" y="1226" class="c2b M">&lt;dir&gt;/*.md, CCC.md</text>
+<text x="279" y="1226" class="c2c">per-file entries + project index</text>
+<rect x="58" y="1245" width="46" height="22" rx="11" class="c22"/>
+<text x="81" y="1260" class="c2d">FILE</text>
+<text x="114" y="1260" class="c2b M">&lt;dir&gt;/tokens.bin, tokens.json</text>
+<text x="368" y="1260" class="c2c">tiktoken stream of the map</text>
+<rect x="58" y="1279" width="46" height="22" rx="11" class="c22"/>
+<text x="81" y="1294" class="c2d">FILE</text>
+<text x="114" y="1294" class="c2b M">&lt;cache&gt;/ccc/parses/&lt;build&gt;/&lt;sha256&gt;.json</text>
+<text x="457" y="1294" class="c2c">parse cache</text>
+<rect x="610" y="1177" width="46" height="22" rx="11" class="c29"/>
+<text x="633" y="1192" class="c2a">CLI</text>
+<text x="666" y="1192" class="c2b M">--no-parse-cache</text>
+<text x="815" y="1192" class="c2c">skip the parse cache</text>
+<rect x="610" y="1211" width="46" height="22" rx="11" class="c22"/>
+<text x="633" y="1226" class="c2e">GIT</text>
+<text x="666" y="1226" class="c2b M">git ls-files --cached --others</text>
+<text x="928" y="1226" class="c2c">what build dirs hold</text>
+<rect x="610" y="1245" width="46" height="22" rx="11" class="c22"/>
+<text x="633" y="1260" class="c2d">FILE</text>
+<text x="666" y="1260" class="c2b M">source tree walk</text>
+<text x="815" y="1260" class="c2c">skips .git, target, node_modules…</text>
+<path d="M40 1347H74" class="c2f"/>
+<circle cx="40" cy="1347" r="3" class="c18"/>
+<polygon points="80,1347 73,1342.1 73,1351.9" class="ce"/>
+<text x="90" y="1351" class="c2c">call or import seen in the ccc code map (coloured by the calling layer)</text>
+<text x="1160" y="1351" class="c30">generated 2026-12-03 from the ccc code map</text>
+</svg>

@@ -1,0 +1,16 @@
+[package]
+name = "ccc-prompts"
+description = "ccc's prompt attribution: agent requests read from their own transcripts and paired with the code each changed, and the ledger ccc's edit tools leave behind"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+ccc-core.workspace = true
+ccc-security.workspace = true
+anyhow.workspace = true
+chrono.workspace = true
+serde.workspace = true
+serde_json.workspace = true

@@ -1,0 +1,14 @@
+[package]
+name = "ccc-telemetry"
+description = "ccc's telemetry analysis: what a branch did to the OpenTelemetry metrics the source defines"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+ccc-core.workspace = true
+ccc-lang.workspace = true
+serde.workspace = true
+tree-sitter.workspace = true

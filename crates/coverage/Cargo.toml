@@ -1,0 +1,20 @@
+[package]
+name = "ccc-coverage"
+description = "ccc's test coverage: which tests reach which code, statically, through runtime probes, and from recorded runs"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+ccc-core.workspace = true
+ccc-lang.workspace = true
+ccc-map.workspace = true
+ccc-contracts.workspace = true
+anyhow.workspace = true
+globset.workspace = true
+ignore.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tree-sitter.workspace = true

@@ -95,6 +95,18 @@ function coverageLens(cov: Coverage, suffix: string): vscode.Command | undefined
         arguments: [{ coverage: cov }],
       };
     }
+    case 'uncertain': {
+      const maybe = cov.maybeTests ?? [];
+      if (maybe.length === 0) return undefined;
+      return {
+        title: `$(question)  ${maybe.length} ${maybe.length === 1 ? 'test' : 'tests'} may cover it${suffix}`,
+        tooltip:
+          `${cov.fn} changed; a call from ${maybe.length === 1 ? 'one test' : `${maybe.length} tests`} ` +
+          'may reach it or another definition of the same name',
+        command: 'ccc.showTests',
+        arguments: [{ tests: maybe, fn: cov.fn }],
+      };
+    }
     case 'test-code':
       return undefined;
   }
@@ -114,30 +126,10 @@ function outboundLenses(refs: OutboundRef[], suffix: string): vscode.Command[] {
   for (const [service, group] of byService) {
     const first = group[0];
     if (!first) continue;
-    const remote = group.find((r) => r.remote)?.remote;
-
-    if (remote && !remote.answered) {
-      out.push({
-        title: `$(question)  ${remote.key} unanswered${suffix}`,
-        tooltip:
-          `Nothing serves \`${remote.key}\`. Either the key is spelled differently at the ` +
-          'other end, or the repository that serves it is not listed under `externals` in .ccc/map.json.',
-        command: 'ccc.explainCrossing',
-        arguments: [{ refs: group }],
-      });
-      continue;
-    }
-
-    const where = remote?.repo ? ` in ${remote.repo}` : '';
-    const label = remote
-      ? `$(arrow-up)  calls ${service}${where}${suffix}`
-      : `$(arrow-up)  calls ${service}${group.length > 1 ? ` (${group.length})` : ''}${suffix}`;
     out.push({
-      title: label,
-      tooltip: remote
-        ? `${remote.transport} · ${remote.key}${remote.language ? ` · ${remote.language}` : ''}`
-        : group.map((r) => r.symbol).join(', '),
-      command: 'ccc.openCrossing',
+      title: `$(arrow-up)  calls ${service}${group.length > 1 ? ` (${group.length})` : ''}${suffix}`,
+      tooltip: group.map((r) => r.symbol).join(', '),
+      command: 'ccc.openCallee',
       arguments: [{ refs: group, service }],
     });
   }
@@ -147,14 +139,11 @@ function outboundLenses(refs: OutboundRef[], suffix: string): vscode.Command[] {
 function inboundLens(refs: InboundRef[], suffix: string): vscode.Command | undefined {
   if (refs.length === 0) return undefined;
   const services = [...new Set(refs.map((r) => r.fromService))];
-  const remote = refs.find((r) => r.remote)?.remote;
   const head = services[0] ?? '';
   const more = services.length > 1 ? ` +${services.length - 1}` : '';
   return {
     title: `$(arrow-down)  called by ${head}${more}${suffix}`,
-    tooltip: remote
-      ? `${remote.transport} · ${remote.key}${remote.repo ? ` · ${remote.repo}` : ''}`
-      : refs.map((r) => `${r.fromService}.${r.symbol}`).join(', '),
+    tooltip: refs.map((r) => `${r.fromService}.${r.symbol}`).join(', '),
     command: 'ccc.showCallers',
     arguments: [{ refs }],
   };
