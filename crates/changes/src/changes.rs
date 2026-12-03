@@ -18,7 +18,7 @@ mod services;
 pub use branch::{deps_report, prepare, Prepared};
 pub use detect::{detect, Kind, Layout, Plan, Relative, Unit};
 pub use init::init_config;
-pub use manifests::{manifest_files, manifest_identities, ManifestFile};
+pub use manifests::{manifest_files, manifest_identities, manifest_identity, ManifestFile};
 pub use report::assemble;
 pub use resolve::qualifier_names_service;
 pub use services::{assign, build_matchers};
@@ -27,16 +27,24 @@ pub use services::{assign, build_matchers};
 pub use crate::config::{ChangesConfig, EncryptConfig, ReplaysConfig, CONFIG_NAME};
 
 // 2: `tested` and `untested` follow the call graph's reach, and each changed function says how it is covered
-pub const SCHEMA: &str = "ccc-changes/2";
+// 3: only a test a runner can select covers anything - test code that names none is `unattributed`, a call
+//    that may reach several definitions is `uncertain` - and neither is guessed into `direct`
+pub const SCHEMA: &str = "ccc-changes/3";
 
 // How a changed function is covered
 #[derive(Debug, Serialize, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum Coverage {
-    // a test calls it
+    // a test calls it - itself or through a test helper - or a recorded run saw a fixture run it
     Direct,
     // a test calls something that calls it, `distance` calls up
     Reachable,
+    // Test code reaches it but names no test a runner can select: a test file's top level, or a helper no
+    // test is seen calling (a fixture its framework injects, a suite's method). Where is in `unattributed`.
+    Unattributed,
+    // the only tests that may reach it make a call that answers to it among other definitions - overloads,
+    // `#[cfg]` variants - and nothing says which runs. They are in `maybe_tested_by`.
+    Uncertain,
     // nothing within `MAX_HOPS` callers is called by a test
     Untested,
     // it is a test: the coverage, not something covered
@@ -78,11 +86,15 @@ pub struct ChangedFile {
 
 #[derive(Debug, Serialize, Clone)]
 pub struct ChangedFunction {
+    // the definition in the map the report was built from: (file, function) indices. Never serialised - a
+    // name and a line are how a reader addresses it - but what joins it back to the map, exactly.
+    #[serde(skip)]
+    pub def: (usize, usize),
     pub services: Vec<String>,
     pub file: String,
     pub function: String,
     pub lines: [usize; 2],
-    // a test reaches it - `coverage` is anything but `untested`
+    // a test is known to reach it, or it is a test - `coverage` is `direct`, `reachable` or `test`
     pub tested: bool,
     pub coverage: Coverage,
     // calls between this function and the nearest one a test calls: 0 for `direct`, absent when nothing is
@@ -94,15 +106,21 @@ pub struct ChangedFunction {
     pub reached_via: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub reached_by: Vec<TestedBySite>,
-    // named test functions that call this one directly, capped at MAX_TESTED_BY. Empty
-    // while `tested` is true means the only test references came from code
-    // outside any named test function (e.g. file-level setup).
+    // the tests that call this one, themselves or through a test helper, capped at MAX_TESTED_BY for
+    // reading - `test_triggers` selects from all of them
     pub tested_by: Vec<String>,
     // the same tests, addressed rather than named: where each one is defined
     // and what tied it to this function. A name alone cannot be joined back to
     // a test without guessing, which is how a reader ends up looking at a
     // same-named test in another language.
     pub tested_by_sites: Vec<TestedBySite>,
+    // `uncertain` only: the tests whose call may reach it, and may reach another definition instead
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub maybe_tested_by: Vec<TestedBySite>,
+    // `unattributed` only: the test code that reaches it without naming a test - a file's top level, or the
+    // helper no test is seen calling
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unattributed: Vec<crate::coverage::Unattributed>,
     pub called_from: Vec<String>,
     // the requests behind this function's changes: the same references the
     // file carries, narrowed to the ones whose evidence reaches this span
@@ -161,11 +179,18 @@ pub struct TestedBySite {
     pub file: String,
     pub line: usize,
     pub language: String,
-    // observed | receiver-type | same-file | import | qualifier | name-only, weakest last
+    // observed | receiver-type | same-file | same-package | import | qualifier | rpc, weakest last - the
+    // weakest link on the way, when the test reaches it through helpers
     pub evidence: String,
     // how many times a recorded run saw the test run this function - only on observed rows from a probe that counts
     #[serde(skip_serializing_if = "Option::is_none")]
     pub calls: Option<u64>,
+    // the test helper whose call reaches it, when the test does not call it itself
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub via: Option<String>,
+    // the test class the method is in, which a runner wants in its id
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub owner: Option<String>,
 }
 
 #[derive(Debug, Serialize, Clone)]
@@ -230,6 +255,10 @@ pub struct ChangesCounts {
     pub changed_functions: usize,
     // changed functions a test reaches only through their callers
     pub reachable: usize,
+    // changed functions test code reaches without naming a test, and those only a call that may reach
+    // another definition does - neither is `untested`, and neither is known to be tested
+    pub unattributed: usize,
+    pub uncertain: usize,
     pub untested: usize,
     pub deleted_functions: usize,
     pub changed_definitions: usize,
@@ -240,6 +269,9 @@ pub struct ChangesCounts {
     // difference between "no test covers this" and "the analyser discarded the
     // evidence", and the two want different reactions.
     pub external_test_calls: usize,
+    // test calls that stay inside the project but that nothing answers to with evidence - a bare name with
+    // no import, a qualifier naming nothing the map holds. Not guessed at: counted, so the gap shows.
+    pub unresolved_test_calls: usize,
     // changed functions a request accounts for
     pub prompted_functions: usize,
     pub unattributed_files: usize,

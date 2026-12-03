@@ -118,6 +118,13 @@ pub(super) fn catch_test_label(node: Node, kind: &str, ctx: &Ctx) -> Option<Stri
     (!title.is_empty()).then_some(title)
 }
 
+// A registered test's lines: from its registration - `it("charges", ..)`, `TEST_CASE("charges")` - to the
+// end of its body, so an edit to the title is an edit to the test as much as one inside it
+pub(super) fn label_span(name: &str, body: Node, registration: Option<Node>) -> Label {
+    let start = registration.map_or(pos(body).0, |r| pos(r).0.min(pos(body).0));
+    Label { name: name.to_string(), start_line: start, end_line: last_line(body) }
+}
+
 // A zig `test "adds two numbers" { .. }` block, named the way a BDD suite's test is -
 // `test("adds two numbers")` - so the one naming rule reads it as a test
 pub(super) fn zig_test_name<'a>(node: Node<'a>, ctx: &Ctx) -> Option<(String, Node<'a>)> {

@@ -4,6 +4,7 @@ import type { Log } from './log';
 import { type Coverage, type InboundRef, missingTestPhrase, type OutboundRef, type TestLink } from './model';
 import { absOf } from './paths';
 import type { WorkspaceSession } from './session';
+import type { TestCommand } from './types';
 
 export interface CommandHost {
   log: Log;
@@ -178,7 +179,10 @@ export function registerCommands(host: CommandHost): vscode.Disposable[] {
     }),
 
     vscode.commands.registerCommand('ccc.copyTestCommand', async () => {
-      const commands = host.activeSession()?.index?.commands ?? [];
+      // a language no runner selects by name has no command to copy
+      const commands = (host.activeSession()?.index?.commands ?? []).filter(
+        (c): c is TestCommand & { command: string } => c.command !== null,
+      );
       if (commands.length === 0) {
         void vscode.window.showInformationMessage('ccc: no test command is suggested for these changes.');
         return;

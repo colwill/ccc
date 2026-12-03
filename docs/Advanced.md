@@ -101,6 +101,7 @@ To build only the extension: `cd extensions/vscode && npm install && npm run pac
 |---|---|
 | `✓ 3 tests` | The function changed and tests cover it. Opens them, nearest call hop first. |
 | `✗ no smoke test` | Nothing covers the change. The kind of test worth writing is named: smoke, integration, contract, perf or load. |
+| `? 2 tests may cover it` | A call from these tests may reach the function, or another definition of the same name, and nothing says which runs. The badge reads `? test code, no test` where only test code that names no test reaches it. Neither counts as tested. |
 | `→ billing` | This line calls into another service. Opens the callee. |
 | `← gateway` | Another service calls this function. Opens the callers. |
 | `▲ 37 callers` | A hot path: among the most called, most complex or widest fan-out. |
@@ -135,7 +136,7 @@ The extension's own page, [`extensions/vscode/README.md`](../extensions/vscode/R
 
 **How the hints are worked out.** The analysis is static. Knowing what it did and didn't establish is the difference between a useful hint and a misleading one.
 
-- **Coverage comes from the call graph, unless a recorded run says more.** A test is linked to a change because the graph connects them. A test that reaches code through dynamic dispatch, a table of function pointers or a framework is invisible to the graph, so without records `✗ no test` means "nothing reaches it", not "nothing runs it". [Observed coverage](CLI.md#observed-coverage) records close that gap: a function a recorded fixture ran counts as tested, and its hover says the run saw it.
+- **Coverage comes from the call graph, unless a recorded run says more.** A test is linked to a change because the graph connects them. A test that reaches code through dynamic dispatch, a table of function pointers or a framework is invisible to the graph, so without records `✗ no test` means "nothing reaches it", not "nothing runs it". Where the graph can't decide, the hint says `?` rather than guess: a call two definitions answer to, or test code that names no test. [Observed coverage](CLI.md#observed-coverage) records close that gap: a function a recorded fixture ran counts as tested, and its hover says the run saw it.
 - **A call is tied to a definition only with evidence:** the receiver's declared type, the same file, the same package, an import, or a qualifier naming the defining file. Where that evidence fits more than one definition, nothing is claimed, and a Rust test can never mark a TypeScript function covered. In untyped languages, a bare call to a name defined exactly once still counts, and its hover says it was matched on the name alone. `ccc.hints.minEvidence: evidence` (the default) hides those.
 - **Cross-service hints depend on `.ccc/map.json`.** With a `services` block, a hint sits on the exact call line. Without one, ccc groups by top-level directory and labels the result a module. In a flat project, `ccc.hints.crossServiceMode: auto` hides these hints rather than calling every import a service call. A declared edge with no call site is normal: that's what an HTTP, RPC or queue dependency looks like to static analysis.
 - **"Hot" means central to the call graph, not measured.** Only the top 25 of each ranking are marked, so a function without a flame isn't necessarily cold.

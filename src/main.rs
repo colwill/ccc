@@ -803,6 +803,45 @@ fn print_changes_text(r: &ChangesReport) {
             f.reached_via.join(", ")
         );
     }
+    // reached by test code that names no test, or only by calls that may reach another definition instead:
+    // neither tested nor untested, and said as such
+    let unattributed = r.changed_functions.iter().filter(|f| f.coverage == codecache::changes::Coverage::Unattributed);
+    for f in unattributed {
+        let at: Vec<String> = f
+            .unattributed
+            .iter()
+            .map(|u| match &u.helper {
+                Some(h) => format!("{h} at {}:{}", u.file, u.line),
+                None => format!("top level of {}:{}", u.file, u.line),
+            })
+            .collect();
+        println!(
+            "unattributed: {}::{} L{}-{} (test code naming no test: {})",
+            f.file,
+            f.function,
+            f.lines[0],
+            f.lines[1],
+            at.join(", ")
+        );
+    }
+    let uncertain = r.changed_functions.iter().filter(|f| f.coverage == codecache::changes::Coverage::Uncertain);
+    for f in uncertain {
+        let maybe: Vec<&str> = f.maybe_tested_by.iter().map(|s| s.test.as_str()).collect();
+        println!(
+            "uncertain: {}::{} L{}-{} (a call that may reach another definition, from: {})",
+            f.file,
+            f.function,
+            f.lines[0],
+            f.lines[1],
+            maybe.join(", ")
+        );
+    }
+    if r.counts.unresolved_test_calls > 0 {
+        println!(
+            "unresolved test calls: {} (a call in test code that names nothing the map holds with evidence)",
+            r.counts.unresolved_test_calls
+        );
+    }
     for f in &r.untested {
         println!(
             "untested: {}::{} L{}-{} (called from: {})",

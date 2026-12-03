@@ -31,6 +31,8 @@ pub(super) fn extract_func(node: Node, ctx: &Ctx) -> Option<Func> {
         end_line: node.end_position().row + 1,
         head_line: head_line(node, ctx),
         test_ctx: ctx.test_mod_depth > 0,
+        // set by the walk, which reads the language's test marks before it gets here
+        test: false,
         owner,
         param_types,
         metrics,

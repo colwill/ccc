@@ -1,5 +1,5 @@
 use crate::languages::Language;
-use crate::model::{CallSite, Const, Func, FuncMetrics, Import, Note, Ref, TypeDef};
+use crate::model::{CallSite, Const, Func, FuncMetrics, Import, Label, Note, Ref, TypeDef};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -31,7 +31,7 @@ use consts::{const_eligible, extract_consts, extract_odin_enum, extract_ts_enum,
 use funcs::{bdd_test_label, extract_func, param_pairs};
 use helpers::{first_child_of_kind, last_line, oneline, pos, strip_comment, text, truncate};
 use imports::extract_import;
-use marks::{catch_test_label, cpp_test_macro, head_line, marked_test, zig_test_name};
+use marks::{catch_test_label, cpp_test_macro, head_line, label_span, marked_test, zig_test_name};
 use metrics::measure;
 use notes::maybe_note;
 use scopes::{cpp_function_declarator, cpp_qualified_owner, func_owner, type_def_name, type_scope};
@@ -65,6 +65,10 @@ pub struct Extracted {
     // where a type is built without a call - a struct literal, a `new` - so a
     // type that is never called is still found where it is constructed
     pub constructs: Vec<CallSite>,
+    // tests registered by title (`it("charges", ..)`, catch2 `TEST_CASE`), with the lines each spans: an
+    // edit inside one is an edit to that test, though it lands in no definition
+    #[serde(default)]
+    pub labels: Vec<Label>,
 }
 
 enum CallKind {
@@ -79,6 +83,9 @@ struct RawCall {
     // type body the call sits in
     in_type: Option<String>,
 }
+
+// a definition a call can resolve to: its name token's line and column, and what it returns
+type Target = (usize, usize, Option<String>);
 
 enum Scope {
     Func(String),
@@ -211,12 +218,16 @@ struct Ctx<'a> {
     skips: Vec<usize>,
     // the function spans those directives withdrew
     withdrawn: Vec<(usize, usize)>,
+    // tests registered by title, as the walk meets them
+    labels: Vec<Label>,
     // variable name -> declared type, one frame per lexical scope. Lets a
     // method call be attributed to its receiver's type instead of guessed at
     // from the method name alone.
     type_env: Vec<HashMap<String, String>>,
-    free_index: HashMap<String, (usize, usize, Option<String>)>,
-    method_index: HashMap<(String, String), (usize, usize, Option<String>)>,
+    // what a call can name in this file, each with every definition answering to it in definition order:
+    // overloads and `#[cfg]` variants share a key, and a call to one of those is not a call to the first
+    free_index: HashMap<String, Vec<Target>>,
+    method_index: HashMap<(String, String), Vec<Target>>,
     scope_stack: Vec<Scope>,
     // > 0 while inside a test scope: a Rust `mod tests`-style container or a
     // BDD test-registration callback (`test("...", () => { ... })`)
@@ -311,6 +322,7 @@ pub fn extract_with(lang: Language, src: &str, honour_skips: bool) -> Option<Ext
         method_index: HashMap::new(),
         skips: Vec::new(),
         withdrawn: Vec::new(),
+        labels: Vec::new(),
         scope_stack: Vec::new(),
         test_mod_depth: 0,
         import_depth: 0,
@@ -329,44 +341,48 @@ pub fn extract_with(lang: Language, src: &str, honour_skips: bool) -> Option<Ext
         return None;
     }
 
-    // resolve calls to same-file definitions
+    // Resolve calls to same-file definitions. A key the file defines once is the call's target; a key it
+    // defines more than once is a call to one of them that the source cannot settle, so every one is named
+    // and each is marked `ambiguous` - never the first one standing in for the rest.
     let mut refs = Vec::new();
     for c in &ctx.calls {
-        let resolved = match &c.kind {
+        let (name, targets) = match &c.kind {
             // An unqualified call inside a class body means that class's own
-            // method in C++, C# and Zig
+            // method in C++, C# and Zig - shadowing a free function of the same name
             CallKind::Free(name) => {
                 let sibling = c
                     .in_type
                     .as_ref()
                     .filter(|_| lang.implicit_member_scope())
                     .and_then(|ty| ctx.method_index.get(&(ty.clone(), name.clone())));
-                sibling
-                    .or_else(|| ctx.free_index.get(name))
-                    .map(|v| (name.clone(), v))
+                (name, sibling.or_else(|| ctx.free_index.get(name)))
             }
-            CallKind::Method { ty, name } => ctx
-                .method_index
-                .get(&(ty.clone(), name.clone()))
-                .map(|v| (name.clone(), v)),
+            CallKind::Method { ty, name } => (name, ctx.method_index.get(&(ty.clone(), name.clone()))),
         };
-        if let Some((target_name, (line, col, ret))) = resolved {
+        let targets = targets.map(Vec::as_slice).unwrap_or_default();
+        for (line, col, ret) in targets {
             refs.push(Ref {
                 caller: c.caller.clone(),
                 call_line: c.call_line,
                 target_line: *line,
                 target_col: *col,
-                target_name,
+                target_name: name.clone(),
                 target_ret: ret.clone(),
+                ambiguous: targets.len() > 1,
             });
         }
     }
     // deterministic order + dedupe identical call sites
     refs.sort_by(|a, b| {
-        (a.call_line, &a.caller, &a.target_name).cmp(&(b.call_line, &b.caller, &b.target_name))
+        (a.call_line, &a.caller, &a.target_name, a.target_line, a.target_col)
+            .cmp(&(b.call_line, &b.caller, &b.target_name, b.target_line, b.target_col))
     });
     refs.dedup_by(|a, b| {
-        a.call_line == b.call_line && a.caller == b.caller && a.target_name == b.target_name
+        a.call_line == b.call_line
+            && a.caller == b.caller
+            && a.target_name == b.target_name
+            && a.target_line == b.target_line
+            && a.target_col == b.target_col
     });
 
     ctx.funcs.sort_by_key(|f| (f.line, f.col));
@@ -379,6 +395,7 @@ pub fn extract_with(lang: Language, src: &str, honour_skips: bool) -> Option<Ext
     ctx.constructs
         .sort_by(|a, b| (a.line, &a.name).cmp(&(b.line, &b.name)));
     ctx.imports.sort_by_key(|i| i.line);
+    ctx.labels.sort_by(|a, b| (a.start_line, a.end_line, &a.name).cmp(&(b.start_line, b.end_line, &b.name)));
 
     Some(Extracted {
         consts: ctx.consts,
@@ -392,6 +409,7 @@ pub fn extract_with(lang: Language, src: &str, honour_skips: bool) -> Option<Ext
         imports: ctx.imports,
         withdrawn: ctx.withdrawn,
         constructs: ctx.constructs,
+        labels: ctx.labels,
     })
 }
 
@@ -492,16 +510,18 @@ fn visit(node: Node, ctx: &mut Ctx) {
         pushed += 1;
     } else if role & FUNC != 0 {
         if let Some(mut func) = extract_func(node, ctx) {
+            func.test = marked;
             let owner = func_owner(node, ctx);
             let entry = (func.line, func.col, func.ret.clone());
             match &owner {
                 Some((ty, _)) => {
                     ctx.method_index
                         .entry((ty.clone(), func.name.clone()))
-                        .or_insert(entry);
+                        .or_default()
+                        .push(entry);
                 }
                 None => {
-                    ctx.free_index.entry(func.name.clone()).or_insert(entry);
+                    ctx.free_index.entry(func.name.clone()).or_default().push(entry);
                 }
             }
             let name = func.name.clone();
@@ -532,7 +552,9 @@ fn visit(node: Node, ctx: &mut Ctx) {
             ctx.scope_stack.push(Scope::Func(name));
             pushed += 1;
         } else if let Some(label) = &bdd_label {
-            // anonymous callback, but the suite gave it a name
+            // anonymous callback, but the suite gave it a name - and spans from `it(` to its closing brace
+            let registration = node.parent().and_then(|args| args.parent());
+            ctx.labels.push(label_span(label, node, registration));
             ctx.scope_stack.push(Scope::Func(label.clone()));
             pushed += 1;
         }
@@ -582,6 +604,7 @@ fn visit(node: Node, ctx: &mut Ctx) {
 
     // the block after a catch2 registration is the test, so calls in it are made by that test
     if let Some(label) = &catch_label {
+        ctx.labels.push(label_span(label, node, node.prev_named_sibling()));
         ctx.scope_stack.push(Scope::Func(label.clone()));
         pushed += 1;
     }

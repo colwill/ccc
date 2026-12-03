@@ -14,6 +14,7 @@ Save a file and each function you changed shows what it affects, right above its
 |---|---|
 | `✓ 3 tests` | Tests reach this change. Click to open them, nearest first. |
 | `✗ no smoke test` | Nothing tests it, and which kind of test to write. |
+| `? 2 tests may cover it` | A call from these tests may reach it or another definition of the same name. Neither tested nor untested. |
 | `→ billing` · `← gateway` | It calls into another service, or another service calls it. |
 | `↑ calls billing in acme/billing` | It calls into another repository. Click to open the handler there. |
 | `▲ 37 callers` · `↻ cycle of 3` | A hot path or a call cycle. These show on every file, changed or not. |

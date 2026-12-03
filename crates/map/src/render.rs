@@ -68,10 +68,12 @@ pub fn render_file(fc: &FileCache, ts: &str) -> String {
             Some(t) => format!(":{}", t),
             None => String::new(),
         };
+        // one of several same-named definitions the call may reach, which the source cannot settle
+        let maybe = if r.ambiguous { " (ambiguous)" } else { "" };
         let _ = writeln!(
             out,
-            "    - {}@L{} calls L{}:{}@{}{}",
-            r.caller, r.call_line, r.target_line, r.target_col, r.target_name, ret
+            "    - {}@L{} calls L{}:{}@{}{}{}",
+            r.caller, r.call_line, r.target_line, r.target_col, r.target_name, ret, maybe
         );
     }
 

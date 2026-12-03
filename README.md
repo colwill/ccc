@@ -67,3 +67,22 @@ Record one run of your test suites with ccc's probes in, on your default branch 
 Watch and review the work. Explore the project in the architecture visualiser, get hints in VS Code, and replay how an agent made a change.
 
 **[Developers & Agents](docs/Advanced.md)** has one section each for the visualiser, IDEs and replays.
+
+## Speed
+
+Measured with `ccc scan PATH --no-parse-cache` (cold) and again with a warm parse cache, on an i7-11800H with 16 threads and files on tmpfs:
+
+| Corpus | Files | Lines | Cold | Warm | Cold, 4 CPUs |
+|---|---|---|---|---|---|
+| this repository | 78 | 60k | 0.12–0.14 s | 0.01–0.015 s | 0.16 s (1 CPU: 0.55 s) |
+| tokio | 573 | 148k | 0.13 s | 0.015 s | 0.24 s |
+| Go `cmd/compile` | 723 | 477k | **0.60 s** | 0.05 s | 0.91 s |
+| 4 Python packages | 1,523 | 559k | 0.40 s | 0.04 s | 0.77 s |
+| 9 Rust crates | 1,951 | 1.18M | 0.97 s | 0.09 s | – |
+| Go standard library | 7,213 | 2.24M | 2.12 s | 0.22 s | – |
+| Python `dist-packages` | 18,711 | 5.86M | 4.03 s | 0.43 s | – |
+
+- Target is under half a second for less than 500k LOC
+- On cold scans it holds up to roughly half a million lines on 16 threads, and 0.2–0.3M lines on 4 CPUs.
+- Warm parse cache holds up to almost 6M lines.
+- `ccc changes` adds 18 ms on the fixture and 78 ms for a 364-function pull request on this repository, both with a warm cache.

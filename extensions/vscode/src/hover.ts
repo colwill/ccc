@@ -69,9 +69,32 @@ function coverageSection(cov: Coverage, index: HintIndex): string {
       lines.push('');
       lines.push(...testList(cov.tests));
       if (cov.testsCapped) lines.push('', '_The covering-test list is capped at 25 by the analyser._');
-      const command = index.commands[0];
-      if (command) {
+      if (index.commands.some((c) => c.command !== null)) {
         lines.push('', `[Copy test command](command:ccc.copyTestCommand) · [Refresh](command:ccc.refresh)`);
+      }
+      break;
+    }
+    case 'uncertain': {
+      // said as it is: something may run it, and nothing says a test does
+      const maybe = cov.maybeTests ?? [];
+      const places = cov.unattributed ?? [];
+      lines.push(`$(question) **${fn} changed** — no test is known to cover it`);
+      if (maybe.length > 0) {
+        lines.push(
+          '',
+          `A call from ${maybe.length === 1 ? 'this test' : `these ${maybe.length} tests`} may reach it, ` +
+            'or another definition answering to the same name:',
+          '',
+          ...testList(maybe),
+        );
+      }
+      if (places.length > 0) {
+        lines.push(
+          '',
+          'Test code reaches it without naming a test a runner selects:',
+          '',
+          ...places.map((p) => `- ${escapeMd(p)}`),
+        );
       }
       break;
     }

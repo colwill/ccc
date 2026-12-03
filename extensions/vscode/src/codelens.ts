@@ -95,6 +95,18 @@ function coverageLens(cov: Coverage, suffix: string): vscode.Command | undefined
         arguments: [{ coverage: cov }],
       };
     }
+    case 'uncertain': {
+      const maybe = cov.maybeTests ?? [];
+      if (maybe.length === 0) return undefined;
+      return {
+        title: `$(question)  ${maybe.length} ${maybe.length === 1 ? 'test' : 'tests'} may cover it${suffix}`,
+        tooltip:
+          `${cov.fn} changed; a call from ${maybe.length === 1 ? 'one test' : `${maybe.length} tests`} ` +
+          'may reach it or another definition of the same name',
+        command: 'ccc.showTests',
+        arguments: [{ tests: maybe, fn: cov.fn }],
+      };
+    }
     case 'test-code':
       return undefined;
   }

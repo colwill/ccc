@@ -5,5 +5,5 @@ use ccc_changes::changes;
 use ccc_contracts::contracts;
 use ccc_core::{par, paths};
 use ccc_coverage::{coverage, graph, observed};
-use ccc_lang::{conventions, model};
+use ccc_lang::model;
 use ccc_map::{render, scan};

@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 
 // never source, whatever git says: version control, installed packages, virtualenvs, bytecode
-pub const SKIP_DIRS: &[&str] = &[".ccc", ".git", ".hg", ".svn", "node_modules", ".venv", "venv", "__pycache__"];
+pub const SKIP_DIRS: &[&str] = &[".ccc", ".github", ".git", ".hg", ".svn", "node_modules", ".venv", "venv", "__pycache__"];
 
 // Where builds and package managers write by convention. The walk never enters one; in a git repository what
 // git tracks, or would track, inside one is then read like any other file - a Go package called `build`, a
@@ -307,6 +307,7 @@ pub fn read_one(rel: &Path, src: &str) -> Option<FileCache> {
         modules: ex.modules,
         withdrawn: ex.withdrawn,
         constructs: ex.constructs,
+        labels: ex.labels,
     })
 }
 

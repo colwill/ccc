@@ -1,4 +1,4 @@
-use crate::conventions::{is_test_code, is_test_fn_name, is_test_path};
+use crate::conventions::{is_runnable_test, is_test_code, is_test_fn_name, is_test_path};
 use crate::paths::{module_segments, names_project, path_str};
 use crate::contracts::ContractIndex;
 use crate::extract::{normalize_type, returned_by_callee, TOP_LEVEL};
@@ -8,8 +8,8 @@ use crate::par;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-// `tested_by` is evidence, not an exhaustive index - a helper called by
-// hundreds of tests would otherwise dominate the report
+// How many covering tests a report *shows* per definition - a helper called by hundreds of tests would
+// otherwise dominate it. Display only: the index keeps every test, and selecting tests reads all of them.
 pub const MAX_TESTED_BY: usize = 25;
 
 // file stems that stand for their directory rather than for themselves
@@ -23,6 +23,8 @@ const MAX_FACADE_HOPS: usize = 3;
 // `super::parse` matched against the `parse` above it instead of read as a
 // call leaving the project.
 const RELATIVE_BASES: &[&str] = &["self", "Self", "this", "cls", "super", "crate"];
+// the ones of those naming the caller's own instance or type, whose method `self.x()` calls
+const SELF_BASES: &[&str] = &["self", "Self", "this", "cls"];
 // Generic path segments, excluded so `src::foo` cannot name every file in the
 // tree. Kept in step with the same list in `insights::build_graph`.
 const GENERIC_DIRS: &[&str] = &[
@@ -49,8 +51,6 @@ pub enum Evidence {
     // the call goes through an rpc's generated stub, which reaches the rpc and
     // whatever implements it, in any language - see `contracts`
     Rpc,
-    // untyped language, and the name has exactly one definition in the project
-    NameOnly,
 }
 
 impl Evidence {
@@ -63,74 +63,155 @@ impl Evidence {
             Evidence::Import => "import",
             Evidence::Qualifier => "qualifier",
             Evidence::Rpc => "rpc",
-            Evidence::NameOnly => "name-only",
         }
     }
 }
 
-// A test function, addressed well enough for a runner to select it and for an
-// editor to open it.
+// A test a runner can select, addressed well enough for the runner to select it and for an editor to open it:
+// a function its language marks as a test or its runner collects, or the callback a BDD or catch2 registration
+// names (`it("charges a fee")`). Never a helper: what a helper reaches is credited to the tests that call it.
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug)]
 pub struct TestSite {
     pub name: String,
     pub file: String,
     pub line: usize,
     pub language: &'static str,
+    // the type it is a method of - a pytest or unittest class, a C# test class - which a runner wants in the
+    // test's id. `None` for a free function and a registered callback.
+    pub owner: Option<String>,
 }
 
 // One test, and how it was tied to the definition it covers.
 #[derive(Clone, Debug)]
 pub struct TestRef {
     pub site: TestSite,
+    // the weakest link between the test and the definition: one call when the test makes it, every call down
+    // through the helpers when it reaches the definition through them
     pub evidence: Evidence,
     // how many times a recorded run saw the test run the definition - `None` for static evidence and uncounted records
     pub calls: Option<u64>,
+    // the test helper whose call reaches the definition, when the test does not make the call itself
+    pub via: Option<String>,
+}
+
+// Test code that reaches a definition without naming a test a runner can select: a test file's top level, or
+// a helper no runnable test is seen calling - a fixture its framework injects by name, a suite's method that
+// only its runner reaches. What runs it cannot be said from the source; where it is can.
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug, serde::Serialize)]
+pub struct Unattributed {
+    pub file: String,
+    pub line: usize,
+    pub language: &'static str,
+    // the helper, or `None` for the file's top level
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub helper: Option<String>,
 }
 
 // A definition: (index into `caches`, index into that file's `funcs`).
 pub type DefId = (usize, usize);
 
-// what one test call reaches and the evidence that tied it - `None` when it leaves the project
-type Reached = Option<(Vec<DefId>, Evidence)>;
+// What one test call reaches and the evidence that tied it. `None`: the call leaves the project.
+type Reached = Option<Match>;
+
+// The definitions a call answers to. Empty: it stays inside the project but nothing answers with evidence.
+// `ambiguous`: several answer and nothing says which one runs - an overload set, two same-named methods the
+// receiver cannot tell apart - so each is one the call *may* reach, and none is one it does.
+struct Match {
+    defs: Vec<DefId>,
+    evidence: Evidence,
+    ambiguous: bool,
+}
+
+impl Match {
+    // one definition is what the call reaches; several are what it may
+    fn of(defs: Vec<DefId>, evidence: Evidence) -> Match {
+        let ambiguous = defs.len() > 1;
+        Match { defs, evidence, ambiguous }
+    }
+
+    fn nothing(evidence: Evidence) -> Match {
+        Match { defs: Vec::new(), evidence, ambiguous: false }
+    }
+}
 
 pub struct CoverageIndex {
+    // the runnable tests that reach each definition, strongest evidence first - every one of them: callers
+    // that show a few cap their own lists, and a selection that read a capped one would drop tests
     covering: BTreeMap<DefId, Vec<TestRef>>,
-    // definitions reached only from a test file's top level. Not a selectable
-    // test, so it names nothing, but it is still a test reference - which is
-    // what the `tested` flag has always keyed off.
-    touched: BTreeSet<DefId>,
-    // every distinct test function in the map, whether or not its calls
-    // resolved: the denominator for "just run everything"
+    // tests whose call names the definition among several that answer to it - they may cover it, and
+    // nothing in the source says whether they do
+    maybe: BTreeMap<DefId, Vec<TestRef>>,
+    // test code that reaches the definition but names no runnable test
+    unattributed: BTreeMap<DefId, Vec<Unattributed>>,
+    // for each piece of test code - a helper, or a test another test calls - the runnable tests that reach
+    // it, and those that may: a change to a helper is a change to every test that calls it
+    through: BTreeMap<DefId, Vec<TestRef>>,
+    maybe_through: BTreeMap<DefId, Vec<TestRef>>,
+    // the file-level test code that reaches each piece of test code, which names no test either
+    through_files: BTreeMap<DefId, Vec<Unattributed>>,
+    // every runnable test in the map, whether or not its calls resolved: the denominator for "just run
+    // everything". A helper is not one.
     total_tests: usize,
     // test calls dropped as leaving the project, reported so the gating is
     // auditable rather than silent
     external_calls: usize,
+    // test calls that stay inside the project but that nothing answers to with evidence: a test may reach
+    // more than the index says, and this is how much more it could
+    unresolved_calls: usize,
     // fixtures a recorded run saw execute each definition - kept apart from `covering` so the call-graph walk stays static
     observed: BTreeMap<DefId, Vec<TestRef>>,
     // definitions that are test code. A test is the coverage, never something
     // covered, so neither the source nor a recorded run ties a test to one.
     test_code: BTreeSet<DefId>,
+    // the test code a runner selects, each as the test it is
+    runnable: BTreeMap<DefId, TestSite>,
 }
 
 impl CoverageIndex {
-    // The tests covering one definition, strongest evidence first, capped.
+    // The runnable tests the source shows reaching one definition, strongest evidence first, uncapped.
     pub fn covering(&self, def: DefId) -> &[TestRef] {
         self.covering.get(&def).map(|v| &v[..]).unwrap_or_default()
     }
 
-    // every test tied to a definition - the fixtures a run saw execute it, then the tests the source shows, capped
+    // every test tied to a definition - the fixtures a run saw execute it, then the tests the source shows.
+    // Uncapped: a report showing it caps its own copy at `MAX_TESTED_BY`.
     pub fn tested_by(&self, def: DefId) -> Vec<TestRef> {
         let seen = self.observed.get(&def).map(|v| &v[..]).unwrap_or_default();
         let mut refs = seen.to_vec();
         refs.extend(self.covering(def).iter().filter(|r| !seen.iter().any(|s| s.site == r.site)).cloned());
-        refs.truncate(MAX_TESTED_BY);
         refs
     }
 
-    // Does any test reference this definition at all? True for a definition
-    // reached only from file-level test setup, which names no test.
+    // Does a test a runner can select - or a fixture a recorded run saw - reach this definition? Test code
+    // that names no test does not count: see `unattributed`.
     pub fn is_covered(&self, def: DefId) -> bool {
-        self.covering.contains_key(&def) || self.touched.contains(&def) || self.observed.contains_key(&def)
+        self.covering.contains_key(&def) || self.observed.contains_key(&def)
+    }
+
+    // the tests that may reach a definition: their call answers to it and to others alike
+    pub fn maybe(&self, def: DefId) -> &[TestRef] {
+        self.maybe.get(&def).map(|v| &v[..]).unwrap_or_default()
+    }
+
+    // the test code that reaches a definition without naming a test
+    pub fn unattributed(&self, def: DefId) -> &[Unattributed] {
+        self.unattributed.get(&def).map(|v| &v[..]).unwrap_or_default()
+    }
+
+    // For test code: the runnable tests that call it, directly or through other helpers - what a change to
+    // it has to rerun. A runnable test is not listed as reaching itself.
+    pub fn tests_through(&self, def: DefId) -> &[TestRef] {
+        self.through.get(&def).map(|v| &v[..]).unwrap_or_default()
+    }
+
+    // for test code: the tests whose call may reach it, among others that answer to the same name
+    pub fn maybe_through(&self, def: DefId) -> &[TestRef] {
+        self.maybe_through.get(&def).map(|v| &v[..]).unwrap_or_default()
+    }
+
+    // for test code: the file-level test code that calls it
+    pub fn files_through(&self, def: DefId) -> &[Unattributed] {
+        self.through_files.get(&def).map(|v| &v[..]).unwrap_or_default()
     }
 
     // a recorded run's fixtures, each one the strongest evidence there is - it ran the definition
@@ -141,11 +222,21 @@ impl CoverageIndex {
             }
             let mut refs: Vec<TestRef> = fixtures
                 .iter()
-                .map(|&f| TestRef { site: observed.fixtures[f].site(), evidence: Evidence::Observed, calls: observed.calls(def, f) })
+                .map(|&f| TestRef {
+                    site: observed.fixtures[f].site(),
+                    evidence: Evidence::Observed,
+                    calls: observed.calls(def, f),
+                    via: None,
+                })
                 .collect();
             refs.sort_by(|x, y| (&x.site.file, &x.site.name).cmp(&(&y.site.file, &y.site.name)));
             self.observed.insert(def, refs);
         }
+    }
+
+    // The test a definition is, when a runner selects it - `None` for a helper and for code that is no test
+    pub fn runnable(&self, def: DefId) -> Option<&TestSite> {
+        self.runnable.get(&def)
     }
 
     pub fn total_tests(&self) -> usize {
@@ -154,6 +245,10 @@ impl CoverageIndex {
 
     pub fn external_calls(&self) -> usize {
         self.external_calls
+    }
+
+    pub fn unresolved_calls(&self) -> usize {
+        self.unresolved_calls
     }
 }
 
@@ -566,111 +661,335 @@ pub fn build_over(caches: &[FileCache], contracts: &ContractIndex, reach: &Reach
         families: &families,
         dirs: &dirs,
         reach,
+        caches,
     };
-    // every file's test calls resolved at once - folding them in below is order-free, sets and a count and a minimum
-    let resolved: Vec<Vec<(usize, Reached)>> = par::map(caches.len(), |a| {
+    // every file's test calls resolved at once, each with the definition making it - folding them in below
+    // is order-free, sets and counts
+    let resolved: Vec<Vec<(usize, Option<usize>, Reached)>> = par::map(caches.len(), |a| {
         let c = &caches[a];
         let file_is_test = is_test_path(&path_str(&c.rel_path));
+        let defined = defined_in(c);
         c.calls
             .iter()
             .enumerate()
             .filter(|(_, call)| file_is_test || call.test_ctx || is_test_fn_name(&call.caller))
             .map(|(ci, call)| {
+                let caller = enclosing(c, &defined, &call.caller, call.line);
                 // An rpc is the one call that crosses runtime families on
                 // purpose: a python test through the stub exercises the go
                 // handler behind it. Settled before `resolve`, whose family
-                // rule would refuse it.
-                let rpc = contracts
-                    .caller(a, ci)
-                    .map(|link| (contracts.targets(link.contract), Evidence::Rpc));
+                // rule would refuse it. The stub reaches the rpc and every
+                // handler of it, which is what the schema says it does.
+                let rpc = contracts.caller(a, ci).map(|link| Match {
+                    defs: contracts.targets(link.contract),
+                    evidence: Evidence::Rpc,
+                    ambiguous: false,
+                });
                 let matched = rpc.or_else(|| resolve(
                     Site {
                         file: a,
                         name: call.name.as_str(),
                         qualifier: call.qualifier.as_deref(),
                         recv_type: call.recv_type.as_deref().and_then(|r| reach.receiver(a, r)),
-                        typed: c.language.is_typed(),
                         package_scoped: c.language.package_scoped(),
+                        implicit_members: c.language.implicit_member_scope(),
+                        caller_owner: caller.and_then(|k| c.funcs[k].owner.as_deref()),
                     },
                     &tables,
                 ));
-                (ci, matched)
+                (ci, caller, matched)
             })
             .collect()
     });
 
-    let mut hits: BTreeMap<DefId, BTreeMap<TestSite, Evidence>> = BTreeMap::new();
-    let mut touched: BTreeSet<DefId> = BTreeSet::new();
-    let mut tests: BTreeSet<(usize, &str)> = BTreeSet::new();
-    let mut external_calls = 0usize;
     let test_code = test_defs(caches);
-
-    for ((a, c), found) in caches.iter().enumerate().zip(resolved) {
+    // every runnable test function, called into or not
+    let mut runnable: BTreeMap<DefId, TestSite> = BTreeMap::new();
+    for (fi, c) in caches.iter().enumerate() {
         let path = path_str(&c.rel_path);
-        for (ci, matched) in found {
+        for (ki, f) in c.funcs.iter().enumerate() {
+            if is_runnable_test(c.language, &path, f) {
+                runnable.insert((fi, ki), func_site(c, &path, f));
+            }
+        }
+    }
+    let mut tests: BTreeSet<TestSite> = runnable.values().cloned().collect();
+
+    // every test call that answered to something, by who made it
+    let mut calls: Vec<(Caller, Match)> = Vec::new();
+    let mut external_calls = 0usize;
+    let mut unresolved_calls = 0usize;
+    for ((a, c), found) in caches.iter().enumerate().zip(resolved) {
+        if found.is_empty() {
+            continue;
+        }
+        let path = path_str(&c.rel_path);
+        // A registered callback (`it("charges")`, a catch2 `TEST_CASE`) is no definition: it is the test its
+        // title names, at the line registering it, and all its calls credit that one test. A caller the
+        // extractor recorded no registration for is placed at its first call.
+        let mut first_call: BTreeMap<&str, usize> = BTreeMap::new();
+        for (ci, caller, _) in &found {
+            let call = &c.calls[*ci];
+            if caller.is_none() && call.caller != TOP_LEVEL {
+                let line = first_call.entry(call.caller.as_str()).or_insert(call.line);
+                *line = (*line).min(call.line);
+            }
+        }
+        for (ci, caller, matched) in found {
             let call = &c.calls[ci];
-            let selectable = call.caller != TOP_LEVEL;
-            if selectable {
-                tests.insert((a, call.caller.as_str()));
-            }
-            let Some((defs, evidence)) = matched else {
-                external_calls += 1;
-                continue;
+            let caller = match caller {
+                _ if call.caller == TOP_LEVEL => Caller::File(Unattributed {
+                    file: path.clone(),
+                    line: call.line,
+                    language: c.language.as_str(),
+                    helper: None,
+                }),
+                Some(ki) => match runnable.get(&(a, ki)) {
+                    Some(site) => Caller::Test(site.clone()),
+                    None => Caller::Helper((a, ki)),
+                },
+                None => {
+                    let first = first_call.get(call.caller.as_str()).copied().unwrap_or(call.line);
+                    let site = label_site(c, &path, &call.caller, first);
+                    tests.insert(site.clone());
+                    Caller::Test(site)
+                }
             };
-            // a helper beside the tests, or another test, is not covered by this one
-            let defs: Vec<DefId> = defs.into_iter().filter(|d| !test_code.contains(d)).collect();
-            if defs.is_empty() {
-                continue;
-            }
-            if !selectable {
-                touched.extend(defs);
-                continue;
-            }
-            // the line the test is defined on, not the line of the call
-            let line = c
-                .funcs
-                .iter()
-                .find(|f| f.name == call.caller)
-                .map(|f| f.line)
-                .unwrap_or(call.line);
-            let site = TestSite {
-                name: call.caller.clone(),
-                file: path.clone(),
-                line,
-                language: c.language.as_str(),
-            };
-            for def in defs {
-                // one test can reach a definition several ways; keep the
-                // strongest, so a listed row never understates its own evidence
-                let slot = hits.entry(def).or_default().entry(site.clone());
-                slot.and_modify(|e| *e = (*e).min(evidence)).or_insert(evidence);
+            match matched {
+                None => external_calls += 1,
+                Some(m) if m.defs.is_empty() => unresolved_calls += 1,
+                Some(m) => calls.push((caller, m)),
             }
         }
     }
 
-    let covering = hits
-        .into_iter()
-        .map(|(def, sites)| {
-            let mut refs: Vec<TestRef> = sites
-                .into_iter()
-                .map(|(site, evidence)| TestRef { site, evidence, calls: None })
-                .collect();
-            refs.sort_by(|x, y| {
-                (x.evidence, &x.site.file, &x.site.name).cmp(&(y.evidence, &y.site.file, &y.site.name))
-            });
-            refs.truncate(MAX_TESTED_BY);
-            (def, refs)
-        })
-        .collect();
+    // What reaches each piece of test code: the runnable tests calling it and the file-level code calling it,
+    // then on down through every helper it calls in turn, until a round learns nothing more.
+    let mut reached: BTreeMap<DefId, BTreeMap<TestSite, Tie>> = BTreeMap::new();
+    let mut from_files: BTreeMap<DefId, BTreeSet<Unattributed>> = BTreeMap::new();
+    let mut helper_calls: Vec<(DefId, DefId, Evidence, bool)> = Vec::new();
+    for (caller, m) in &calls {
+        for &d in m.defs.iter().filter(|d| test_code.contains(d)) {
+            match caller {
+                // a test that calls itself reaches nothing new
+                Caller::Test(site) if runnable.get(&d) != Some(site) => {
+                    tie(reached.entry(d).or_default(), site, Tie::new(m.evidence, m.ambiguous));
+                }
+                Caller::Test(_) => {}
+                Caller::Helper(h) => helper_calls.push((*h, d, m.evidence, m.ambiguous)),
+                Caller::File(at) => {
+                    from_files.entry(d).or_default().insert(at.clone());
+                }
+            }
+        }
+    }
+    loop {
+        let mut grew = false;
+        for &(h, d, evidence, ambiguous) in &helper_calls {
+            if h == d {
+                continue;
+            }
+            let tests: Vec<(TestSite, Tie)> =
+                reached.get(&h).into_iter().flatten().map(|(s, t)| (s.clone(), t.then(evidence, ambiguous))).collect();
+            for (site, t) in tests {
+                if runnable.get(&d) != Some(&site) {
+                    grew |= tie(reached.entry(d).or_default(), &site, t);
+                }
+            }
+            let files: Vec<Unattributed> = from_files.get(&h).into_iter().flatten().cloned().collect();
+            for at in files {
+                grew |= from_files.entry(d).or_default().insert(at);
+            }
+        }
+        if !grew {
+            break;
+        }
+    }
 
+    // What the tests reach outside test code: by their own calls, and through every helper they reach. A
+    // helper no runnable test is seen calling still runs what it calls - under no test anyone can name.
+    let mut hits: BTreeMap<DefId, BTreeMap<TestSite, Tie>> = BTreeMap::new();
+    let mut unattributed: BTreeMap<DefId, BTreeSet<Unattributed>> = BTreeMap::new();
+    for (caller, m) in &calls {
+        let code: Vec<DefId> = m.defs.iter().copied().filter(|d| !test_code.contains(d)).collect();
+        if code.is_empty() {
+            continue;
+        }
+        match caller {
+            Caller::Test(site) => {
+                for &d in &code {
+                    tie(hits.entry(d).or_default(), site, Tie::new(m.evidence, m.ambiguous));
+                }
+            }
+            Caller::Helper(h) => {
+                let tests = reached.get(h);
+                let named = tests.is_some_and(|t| !t.is_empty());
+                let files = from_files.get(h);
+                for &d in &code {
+                    for (site, t) in tests.into_iter().flatten() {
+                        let t = Tie { via: Some(caches[h.0].funcs[h.1].name.clone()), ..t.then(m.evidence, m.ambiguous) };
+                        tie(hits.entry(d).or_default(), site, t);
+                    }
+                    if !named {
+                        unattributed.entry(d).or_default().insert(helper_site(caches, *h));
+                    }
+                    unattributed.entry(d).or_default().extend(files.into_iter().flatten().cloned());
+                }
+            }
+            Caller::File(at) => {
+                for &d in &code {
+                    unattributed.entry(d).or_default().insert(at.clone());
+                }
+            }
+        }
+    }
+
+    let (covering, maybe) = split(hits);
+    let (through, maybe_through) = split(reached);
     CoverageIndex {
         covering,
-        touched,
+        maybe,
+        unattributed: one_per_place(unattributed),
+        through,
+        maybe_through,
+        through_files: one_per_place(from_files),
         total_tests: tests.len(),
         external_calls,
+        unresolved_calls,
         observed: BTreeMap::new(),
         test_code,
+        runnable,
     }
+}
+
+// who makes a test call
+enum Caller {
+    // a test a runner can select
+    Test(TestSite),
+    // test code that is not one: a helper, a fixture, a suite's method
+    Helper(DefId),
+    // a test file's top level
+    File(Unattributed),
+}
+
+// How a test is tied to what it reaches: the weakest evidence on the way, whether any call on the way answered
+// to more than one definition, and the helper making the last call.
+#[derive(Clone)]
+struct Tie {
+    evidence: Evidence,
+    ambiguous: bool,
+    via: Option<String>,
+}
+
+impl Tie {
+    fn new(evidence: Evidence, ambiguous: bool) -> Tie {
+        Tie { evidence, ambiguous, via: None }
+    }
+
+    // the same test, one call further down
+    fn then(&self, evidence: Evidence, ambiguous: bool) -> Tie {
+        Tie { evidence: self.evidence.max(evidence), ambiguous: self.ambiguous || ambiguous, via: self.via.clone() }
+    }
+
+    // a definite tie beats an ambiguous one, then the stronger evidence, then the test's own call
+    fn rank(&self) -> (bool, Evidence, bool) {
+        (self.ambiguous, self.evidence, self.via.is_some())
+    }
+}
+
+// keep the better of two ties between one test and one definition - true when it changed
+fn tie(slot: &mut BTreeMap<TestSite, Tie>, site: &TestSite, t: Tie) -> bool {
+    match slot.get_mut(site) {
+        Some(have) if have.rank() <= t.rank() => false,
+        Some(have) => {
+            *have = t;
+            true
+        }
+        None => {
+            slot.insert(site.clone(), t);
+            true
+        }
+    }
+}
+
+// the tests that do reach each definition, and those that may, strongest evidence first
+type Split = (BTreeMap<DefId, Vec<TestRef>>, BTreeMap<DefId, Vec<TestRef>>);
+fn split(ties: BTreeMap<DefId, BTreeMap<TestSite, Tie>>) -> Split {
+    let (mut does, mut may): Split = (BTreeMap::new(), BTreeMap::new());
+    for (def, sites) in ties {
+        for (site, t) in sites {
+            let r = TestRef { site, evidence: t.evidence, calls: None, via: t.via };
+            let into = if t.ambiguous { &mut may } else { &mut does };
+            into.entry(def).or_default().push(r);
+        }
+    }
+    for refs in does.values_mut().chain(may.values_mut()) {
+        refs.sort_by(|x, y| (x.evidence, &x.site.file, &x.site.name).cmp(&(y.evidence, &y.site.file, &y.site.name)));
+    }
+    (does, may)
+}
+
+// each file's top level and each helper once, at its first line
+fn one_per_place(found: BTreeMap<DefId, BTreeSet<Unattributed>>) -> BTreeMap<DefId, Vec<Unattributed>> {
+    found
+        .into_iter()
+        .filter_map(|(def, places)| {
+            let mut seen: BTreeSet<(String, Option<String>)> = BTreeSet::new();
+            let kept: Vec<Unattributed> =
+                places.into_iter().filter(|u| seen.insert((u.file.clone(), u.helper.clone()))).collect();
+            (!kept.is_empty()).then_some((def, kept))
+        })
+        .collect()
+}
+
+// a runnable test function, as a runner would select it
+fn func_site(c: &FileCache, path: &str, f: &Func) -> TestSite {
+    TestSite {
+        name: f.name.clone(),
+        file: path.to_string(),
+        line: f.line,
+        language: c.language.as_str(),
+        owner: f.owner.clone(),
+    }
+}
+
+// The test a registered title is, at the first line registering it in the file - or at `fallback` where the
+// extractor recorded no registration. `coverage` and the trigger list both name a label test through this.
+pub fn label_site(c: &FileCache, path: &str, name: &str, fallback: usize) -> TestSite {
+    let line = c.labels.iter().filter(|l| l.name == name).map(|l| l.start_line).min().unwrap_or(fallback);
+    TestSite { name: name.to_string(), file: path.to_string(), line, language: c.language.as_str(), owner: None }
+}
+
+// a helper no runnable test is seen calling, as the place its reach is reported from
+fn helper_site(caches: &[FileCache], (fi, ki): DefId) -> Unattributed {
+    let c = &caches[fi];
+    let f = &c.funcs[ki];
+    Unattributed {
+        file: path_str(&c.rel_path),
+        line: f.line,
+        language: c.language.as_str(),
+        helper: Some(f.name.clone()),
+    }
+}
+
+// each name a file defines, with every definition of it
+fn defined_in(c: &FileCache) -> BTreeMap<&str, Vec<usize>> {
+    let mut out: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+    for (ki, f) in c.funcs.iter().enumerate() {
+        out.entry(f.name.as_str()).or_default().push(ki);
+    }
+    out
+}
+
+// The definition a call's `caller` names: the one of that name whose body holds the call, the innermost when
+// one nests in another. `None` for a file's top level and for a registered callback, which no definition is.
+fn enclosing(c: &FileCache, defined: &BTreeMap<&str, Vec<usize>>, name: &str, line: usize) -> Option<usize> {
+    defined
+        .get(name)?
+        .iter()
+        .copied()
+        .filter(|&k| c.funcs[k].start_line <= line && line <= c.funcs[k].end_line)
+        .min_by_key(|&k| c.funcs[k].end_line.saturating_sub(c.funcs[k].start_line))
 }
 
 // every definition that is itself test code, by the one rule the reports share
@@ -692,8 +1011,11 @@ struct Site<'a> {
     name: &'a str,
     qualifier: Option<&'a str>,
     recv_type: Option<&'a str>,
-    typed: bool,
     package_scoped: bool,
+    // a class's own methods are in scope unqualified - C++, C#, Zig
+    implicit_members: bool,
+    // the type the calling function is a method of, which `self.x()` names
+    caller_owner: Option<&'a str>,
 }
 
 struct Tables<'a> {
@@ -709,17 +1031,20 @@ struct Tables<'a> {
     // the directory each file sits in, for package-scoped languages
     dirs: &'a [String],
     reach: &'a Reach,
+    caches: &'a [FileCache],
 }
 
-// The definitions one test call covers, and the evidence that tied them. `None`: the call leaves the
-// project (counted, not ignored); `Some(empty)`: it stays in but matched nothing - unresolved internal.
-fn resolve(site: Site, t: &Tables) -> Option<(Vec<DefId>, Evidence)> {
+// The definitions one test call answers to, and the evidence that tied them - see `Match`. `None`: the call
+// leaves the project (counted, not ignored). Nothing here falls back to a bare name: a call that no evidence
+// ties to a definition stays unresolved, whatever its name happens to match.
+fn resolve(site: Site, t: &Tables) -> Option<Match> {
     let family = t.families[site.file];
-    let same_family = |defs: &[DefId]| -> Vec<DefId> {
-        defs.iter()
-            .copied()
-            .filter(|&(b, _)| t.families[b] == family)
-            .collect()
+    let owner = |&(b, k): &DefId| t.caches[b].funcs[k].owner.as_deref();
+    // A bare call reaches a free function: a method takes a receiver, except where a class's own methods are
+    // in scope unqualified. `self.x()` and its kin name a method of the caller's own type.
+    let bare = site.qualifier.is_none() && !site.implicit_members;
+    let fitting = |defs: &[DefId]| -> Vec<DefId> {
+        defs.iter().copied().filter(|d| t.families[d.0] == family && !(bare && owner(d).is_some())).collect()
     };
 
     // The receiver's declared type addresses the method exactly. A receiver
@@ -731,9 +1056,9 @@ fn resolve(site: Site, t: &Tables) -> Option<(Vec<DefId>, Evidence)> {
             return None;
         }
         if let Some(defs) = t.by_owner.get(&(ty, site.name)) {
-            let hits = same_family(defs);
+            let hits: Vec<DefId> = defs.iter().copied().filter(|&(b, _)| t.families[b] == family).collect();
             if !hits.is_empty() {
-                return Some((hits, Evidence::ReceiverType));
+                return Some(Match::of(hits, Evidence::ReceiverType));
             }
         }
         // a project type whose method is not indexed under it: fall through to
@@ -762,9 +1087,9 @@ fn resolve(site: Site, t: &Tables) -> Option<(Vec<DefId>, Evidence)> {
         }
     }
 
-    let candidates = t.by_name.get(site.name).map(|v| same_family(v)).unwrap_or_default();
+    let candidates = t.by_name.get(site.name).map(|v| fitting(v)).unwrap_or_default();
     if candidates.is_empty() {
-        return Some((Vec::new(), Evidence::NameOnly));
+        return Some(Match::nothing(Evidence::SameFile));
     }
     // A path that starts at a crate (`my_crate::parse()`, `crate::parse()`) reaches what that crate's root
     // defines or re-exports - the way an integration test under `tests/` calls into its crate.
@@ -778,11 +1103,16 @@ fn resolve(site: Site, t: &Tables) -> Option<(Vec<DefId>, Evidence)> {
     };
 
     if segs.is_empty() {
-        // an unqualified call next to the definition it names
+        // an unqualified call next to the definition it names - `self.x()` the caller's own type's, when
+        // the file defines that name on more than one type
         if let Some(defs) = t.by_file_name.get(&(site.file, site.name)) {
-            let hits = same_family(defs);
+            let mut hits = fitting(defs);
+            let own = site.qualifier.is_some_and(|q| module_segments(q).all(|s| SELF_BASES.contains(&s)));
+            if own && site.caller_owner.is_some() {
+                narrow(&mut hits, |d| owner(d) == site.caller_owner);
+            }
             if !hits.is_empty() {
-                return Some((hits, Evidence::SameFile));
+                return Some(Match::of(hits, Evidence::SameFile));
             }
         }
         // a language whose package scope is the directory: the rest of the
@@ -795,10 +1125,10 @@ fn resolve(site: Site, t: &Tables) -> Option<(Vec<DefId>, Evidence)> {
                 .filter(|&(b, _)| t.dirs[b] == t.dirs[site.file])
                 .collect();
             if !hits.is_empty() {
-                return Some((hits, Evidence::SamePackage));
+                return Some(Match::of(hits, Evidence::SamePackage));
             }
         }
-        // the name was imported from exactly one file that defines it
+        // the name was imported from a file that defines it - from more than one, and the call may be either
         let hits: Vec<DefId> = candidates
             .iter()
             .copied()
@@ -808,28 +1138,19 @@ fn resolve(site: Site, t: &Tables) -> Option<(Vec<DefId>, Evidence)> {
                     .is_some_and(|s| s.contains(&b))
             })
             .collect();
-        if let [one] = hits[..] {
-            return Some((vec![one], Evidence::Import));
-        }
-        // Untyped languages have nothing better than the name, so a name with
-        // exactly one definition in the project is allowed to stand for it.
-        // Typed languages do not get this: it is the rule that invented edges
-        // for stdlib names colliding with project functions.
-        if !site.typed {
-            if let [one] = candidates[..] {
-                return Some((vec![one], Evidence::NameOnly));
-            }
+        if !hits.is_empty() {
+            return Some(Match::of(hits, Evidence::Import));
         }
         // `crate::parse()`: nothing is left of the qualifier once `crate` is stripped, but it still says where
         if let Some(one) = krate.and_then(through_root) {
-            return Some((vec![one], Evidence::Qualifier));
+            return Some(Match::of(vec![one], Evidence::Qualifier));
         }
-        return Some((Vec::new(), Evidence::NameOnly));
+        return Some(Match::nothing(Evidence::Import));
     }
 
-    // a qualifier segment naming the file the definition lives in. More than
-    // one file answering to it is ambiguous, and an absent link is better than
-    // a wrong one - unless the path names a crate, which settles which file.
+    // A qualifier segment naming the file the definition lives in, and - where that file holds several - the
+    // type it is a method of (`Fees::new`, `Ledger.open`). A path that names a crate settles which file;
+    // what still answers in more than one place is a call that may reach any of them.
     let mut hits: Vec<DefId> = candidates
         .iter()
         .copied()
@@ -838,441 +1159,18 @@ fn resolve(site: Site, t: &Tables) -> Option<(Vec<DefId>, Evidence)> {
     if let Some(k) = krate {
         narrow(&mut hits, |&(b, _)| t.reach.crates.holds(k, b));
     }
-    if let [one] = hits[..] {
-        return Some((vec![one], Evidence::Qualifier));
+    narrow(&mut hits, |d| owner(d).is_some_and(|o| segs.contains(&o)));
+    if let Some(one) = krate.and_then(through_root).filter(|one| hits.len() > 1 && hits.contains(one)) {
+        return Some(Match::of(vec![one], Evidence::Qualifier));
+    }
+    if !hits.is_empty() {
+        return Some(Match::of(hits, Evidence::Qualifier));
     }
     if let Some(one) = krate.and_then(through_root) {
-        return Some((vec![one], Evidence::Qualifier));
+        return Some(Match::of(vec![one], Evidence::Qualifier));
     }
-    Some((Vec::new(), Evidence::Qualifier))
+    Some(Match::nothing(Evidence::Qualifier))
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::languages::Language;
-    use crate::scan;
-    use std::path::PathBuf;
-
-    // a throwaway directory that cleans up on drop
-    struct Dir(PathBuf);
-    impl Dir {
-        fn new(tag: &str) -> Dir {
-            let p = std::env::temp_dir().join(format!("ccc-cov-{tag}-{}", std::process::id()));
-            let _ = std::fs::remove_dir_all(&p);
-            std::fs::create_dir_all(&p).unwrap();
-            Dir(p)
-        }
-    }
-    impl Drop for Dir {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
-        }
-    }
-
-    fn caches(label: &str, files: &[(&str, &str)]) -> (Dir, Vec<FileCache>) {
-        let dir = Dir::new(label);
-        for (name, body) in files {
-            let to = dir.0.join(name);
-            std::fs::create_dir_all(to.parent().unwrap()).unwrap();
-            std::fs::write(&to, body).unwrap();
-        }
-        let found = scan::collect_files(&dir.0).unwrap();
-        let caches = scan::build_caches(&dir.0, &found);
-        (dir, caches)
-    }
-
-    fn index(caches: &[FileCache]) -> CoverageIndex {
-        build(caches, &[], &ContractIndex::default())
-    }
-
-    // A python test through the generated stub exercises the go handler behind it. The family rule
-    // refuses that pairing for every other call: without the schema these are two unrelated functions.
-    #[test]
-    fn a_test_through_an_rpc_stub_covers_the_handler_in_another_language() {
-        let (_dir, caches) = caches(
-            "rpc",
-            &[
-                ("proto/billing.proto", "syntax = \"proto3\";\npackage acme.billing.v1;\nmessage CreateInvoiceRequest { string customer = 1; }\nmessage Invoice { string id = 1; }\nservice Billing { rpc CreateInvoice(CreateInvoiceRequest) returns (Invoice); }\n"),
-                ("svc/server.go", "package svc\nimport billingv1 \"github.com/acme/gen/acme/billing/v1\"\ntype server struct{}\nfunc (s *server) CreateInvoice(ctx context.Context, req *billingv1.CreateInvoiceRequest) (*billingv1.Invoice, error) {\n\treturn nil, nil\n}\n"),
-                (
-                    "tests/test_billing.py",
-                    "from acme.billing.v1 import billing_pb2_grpc\n\
-                     def test_create_invoice(channel):\n\
-                     \x20   stub = billing_pb2_grpc.BillingStub(channel)\n\
-                     \x20   stub.CreateInvoice(None)\n",
-                ),
-            ],
-        );
-        let handler = def(&caches, "svc/server.go", "CreateInvoice");
-        let schema = def(&caches, "proto/billing.proto", "CreateInvoice");
-
-        assert!(!index(&caches).is_covered(handler), "no schema index, no link");
-
-        let contracts = ContractIndex::build(&caches, &[]);
-        let cov = build(&caches, &[], &contracts);
-        for d in [handler, schema] {
-            let by: Vec<(&str, &str)> = cov
-                .covering(d)
-                .iter()
-                .map(|r| (r.site.name.as_str(), r.evidence.label()))
-                .collect();
-            assert_eq!(by, vec![("test_create_invoice", "rpc")]);
-        }
-    }
-
-    fn def(caches: &[FileCache], file: &str, name: &str) -> (usize, usize) {
-        let fi = caches
-            .iter()
-            .position(|c| path_str(&c.rel_path) == file)
-            .unwrap_or_else(|| panic!("no cache for {file}"));
-        let ki = caches[fi]
-            .funcs
-            .iter()
-            .position(|f| f.name == name)
-            .unwrap_or_else(|| panic!("no fn {name} in {file}"));
-        (fi, ki)
-    }
-
-    // the reported bug: a Rust test writing a fixture must not be presented as
-    // covering a TypeScript method that happens to be called `write`
-    #[test]
-    fn a_stdlib_call_in_a_rust_test_does_not_cover_a_typescript_method() {
-        let (_dir, caches) = caches("a_stdlib_call_in_a_rust_test_does_not_cover_a_typescript_method", &[
-            (
-                "src/insights.rs",
-                "#[cfg(test)]\nmod tests {\n    #[test]\n    fn triggers_follow_the_diff() {\n        std::fs::write(&p, \"x\").unwrap();\n    }\n}\n",
-            ),
-            (
-                "ext/log.ts",
-                "export class Log {\n  private write(kind: string, message: string): void {\n    this.channel.appendLine(message);\n  }\n}\n",
-            ),
-        ]);
-        let idx = index(&caches);
-        assert!(!idx.is_covered(def(&caches, "ext/log.ts", "write")));
-        assert!(idx.external_calls() >= 1, "the std::fs::write call should be counted as external");
-    }
-
-    // the same call must not attach to a same-language function either: it
-    // leaves the project, so it covers nothing at all
-    #[test]
-    fn an_external_qualifier_covers_nothing_in_its_own_language() {
-        let (_dir, caches) = caches("an_external_qualifier_covers_nothing_in_its_own_language", &[(
-            "src/io.rs",
-            "pub fn write(p: &str) {}\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn writes() {\n        std::fs::write(\"a\", \"b\").unwrap();\n    }\n}\n",
-        )]);
-        let idx = index(&caches);
-        assert!(!idx.is_covered(def(&caches, "src/io.rs", "write")));
-    }
-
-    // a receiver the project never defines is not this project's method
-    #[test]
-    fn a_lock_guard_is_not_a_covered_method() {
-        let (_dir, caches) = caches("a_lock_guard_is_not_a_covered_method", &[(
-            "src/serve.rs",
-            "pub struct Map;\nimpl Map {\n    pub fn write(&self) {}\n}\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn opt_in() {\n        let state: std::sync::RwLock<u8> = Default::default();\n        state.write().unwrap();\n    }\n}\n",
-        )]);
-        let idx = index(&caches);
-        assert!(!idx.is_covered(def(&caches, "src/serve.rs", "write")));
-    }
-
-    // the dominant genuine case: `mod tests` calling the function above it
-    #[test]
-    fn a_test_module_covers_the_function_beside_it() {
-        let (_dir, caches) = caches("a_test_module_covers_the_function_beside_it", &[(
-            "src/parse.rs",
-            "pub fn parse(s: &str) -> usize { s.len() }\n#[cfg(test)]\nmod tests {\n    use super::*;\n    #[test]\n    fn parses_headers() {\n        assert_eq!(parse(\"ab\"), 2);\n    }\n}\n",
-        )]);
-        let idx = index(&caches);
-        let refs = idx.covering(def(&caches, "src/parse.rs", "parse"));
-        assert_eq!(refs.len(), 1, "expected one covering test, got {refs:?}");
-        assert_eq!(refs[0].site.name, "parses_headers");
-        assert_eq!(refs[0].evidence, Evidence::SameFile);
-    }
-
-    // `super::parse(..)` names the function above it, not another project
-    #[test]
-    fn a_relative_qualifier_is_not_external() {
-        let (_dir, caches) = caches("a_relative_qualifier_is_not_external", &[(
-            "src/parse.rs",
-            "pub fn parse(s: &str) -> usize { s.len() }\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn parses() {\n        assert_eq!(super::parse(\"ab\"), 2);\n    }\n}\n",
-        )]);
-        let idx = index(&caches);
-        assert!(idx.is_covered(def(&caches, "src/parse.rs", "parse")));
-    }
-
-    // a qualifier naming the defining file resolves across files
-    #[test]
-    fn a_qualifier_naming_the_defining_file_covers_it() {
-        let (_dir, caches) = caches("a_qualifier_naming_the_defining_file_covers_it", &[
-            ("src/parse.rs", "pub fn parse(s: &str) -> usize { s.len() }\n"),
-            (
-                "tests/parse_test.rs",
-                "#[test]\nfn parses() {\n    assert_eq!(parse::parse(\"ab\"), 2);\n}\n",
-            ),
-        ]);
-        let idx = index(&caches);
-        let refs = idx.covering(def(&caches, "src/parse.rs", "parse"));
-        assert_eq!(refs.len(), 1, "expected one covering test, got {refs:?}");
-        assert_eq!(refs[0].evidence, Evidence::Qualifier);
-    }
-
-    // two same-named functions in one family, one qualifier: no link at all
-    #[test]
-    fn ambiguous_evidence_covers_nothing() {
-        let (_dir, caches) = caches("ambiguous_evidence_covers_nothing", &[
-            ("src/a/parse.rs", "pub fn run() {}\n"),
-            ("src/b/parse.rs", "pub fn run() {}\n"),
-            (
-                "tests/run_test.rs",
-                "#[test]\nfn runs() {\n    parse::run();\n}\n",
-            ),
-        ]);
-        let idx = index(&caches);
-        assert!(!idx.is_covered(def(&caches, "src/a/parse.rs", "run")));
-        assert!(!idx.is_covered(def(&caches, "src/b/parse.rs", "run")));
-    }
-
-    // untyped languages keep the single-definer fallback, labelled as such
-    #[test]
-    fn an_untyped_language_keeps_the_single_definer_fallback() {
-        let (_dir, caches) = caches("an_untyped_language_keeps_the_single_definer_fallback", &[
-            ("app/money.py", "def charge(n):\n    return n\n"),
-            ("tests/test_money.py", "def test_charge():\n    assert charge(1) == 1\n"),
-        ]);
-        let idx = index(&caches);
-        let refs = idx.covering(def(&caches, "app/money.py", "charge"));
-        assert_eq!(refs.len(), 1, "expected one covering test, got {refs:?}");
-        assert_eq!(refs[0].evidence, Evidence::NameOnly);
-    }
-
-    // a typed language does not: a bare name is not evidence there
-    #[test]
-    fn a_typed_language_gets_no_name_only_fallback() {
-        let (_dir, caches) = caches("a_typed_language_gets_no_name_only_fallback", &[
-            ("src/money.go", "package money\n\nfunc Charge(n int) int { return n }\n"),
-            (
-                "other/thing_test.go",
-                "package other\n\nfunc TestCharge(t *testing.T) {\n\tCharge(1)\n}\n",
-            ),
-        ]);
-        let idx = index(&caches);
-        assert!(!idx.is_covered(def(&caches, "src/money.go", "Charge")));
-    }
-
-    // A test is the coverage, not something covered. A helper in a split-out
-    // `tests.rs`, called from the test beside it, used to read as covered.
-    #[test]
-    fn test_code_is_never_covered() {
-        let (_dir, caches) = caches("test_code_is_never_covered", &[
-            ("src/parse.rs", "pub fn parse(s: &str) -> usize { s.len() }\n"),
-            (
-                "src/parse/tests.rs",
-                "fn sample() -> &'static str {\n    \"ab\"\n}\n#[test]\nfn parses() {\n    assert_eq!(parse::parse(sample()), 2);\n}\n",
-            ),
-        ]);
-        let idx = index(&caches);
-        for name in ["sample", "parses"] {
-            let d = def(&caches, "src/parse/tests.rs", name);
-            assert!(!idx.is_covered(d), "{name} is test code");
-            assert!(idx.tested_by(d).is_empty(), "{name} is test code");
-        }
-        let refs = idx.covering(def(&caches, "src/parse.rs", "parse"));
-        assert_eq!(refs.iter().map(|r| r.site.name.as_str()).collect::<Vec<_>>(), ["parses"], "the code under test still is");
-    }
-
-    // file-level setup in a test file is a reference, but names no test
-    #[test]
-    fn file_level_setup_marks_tested_without_naming_a_test() {
-        let (_dir, caches) = caches("file_level_setup_marks_tested_without_naming_a_test", &[
-            ("app/money.py", "def charge(n):\n    return n\n"),
-            ("tests/test_money.py", "charge(1)\n"),
-        ]);
-        let idx = index(&caches);
-        let d = def(&caches, "app/money.py", "charge");
-        assert!(idx.is_covered(d));
-        assert!(idx.covering(d).is_empty());
-    }
-
-    // Measurement, not an assertion: the old bare-name join against the new one over this repository.
-    // Run with `cargo test coverage_delta -- --ignored --nocapture`.
-    #[test]
-    #[ignore]
-    fn coverage_delta() {
-        // the repository root: tests run in the crate's own directory now
-        let root = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
-        let files = scan::collect_files(root).unwrap();
-        let caches = scan::build_caches(root, &files);
-
-        // the old relation: callee bare name -> test-context callers, global
-        let mut test_callers: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-        for c in &caches {
-            let path = path_str(&c.rel_path);
-            let file_is_test = is_test_path(&path);
-            for call in &c.calls {
-                if file_is_test || call.test_ctx || is_test_fn_name(&call.caller) {
-                    test_callers
-                        .entry(call.name.clone())
-                        .or_default()
-                        .insert(call.caller.clone());
-                }
-            }
-        }
-        let cov = build(&caches, &[], &ContractIndex::default());
-
-        let (mut before, mut after, mut total) = (0usize, 0usize, 0usize);
-        let mut lost: Vec<(String, String, usize)> = Vec::new();
-        let mut gained: Vec<(String, String)> = Vec::new();
-        for (fi, c) in caches.iter().enumerate() {
-            let path = path_str(&c.rel_path);
-            for (ki, f) in c.funcs.iter().enumerate() {
-                total += 1;
-                let old = test_callers.contains_key(&f.name);
-                let new = cov.is_covered((fi, ki));
-                before += old as usize;
-                after += new as usize;
-                if old && !new {
-                    lost.push((path.clone(), f.name.clone(), test_callers[&f.name].len()));
-                }
-                if new && !old {
-                    gained.push((path.clone(), f.name.clone()));
-                }
-            }
-        }
-        println!("functions in map: {total}");
-        println!("covered before (bare name): {before}");
-        println!("covered after  (evidenced): {after}");
-        println!("external test calls dropped: {}", cov.external_calls());
-        println!("distinct tests in map: {}", cov.total_tests());
-        println!("\nno longer covered: {}", lost.len());
-        lost.sort_by(|a, b| b.2.cmp(&a.2));
-        for (file, name, n) in lost.iter().take(20) {
-            println!("  {file}::{name} (claimed {n} before)");
-        }
-        println!("\nnewly covered: {}", gained.len());
-        for (file, name) in gained.iter().take(10) {
-            println!("  {file}::{name}");
-        }
-        for (fi, c) in caches.iter().enumerate() {
-            if path_str(&c.rel_path) != "extensions/vscode/src/log.ts" {
-                continue;
-            }
-            for (ki, f) in c.funcs.iter().enumerate() {
-                if f.name == "write" {
-                    println!(
-                        "\nlog.ts::write  before={} tests, after={} tests",
-                        test_callers.get("write").map(|s| s.len()).unwrap_or(0),
-                        cov.covering((fi, ki)).len()
-                    );
-                }
-            }
-        }
-    }
-
-    // `let f = make_fees()` says nothing about `f` until every return type is known; then it is a `Fees`,
-    // and `f.total()` - inside `assert_eq!` too - covers `Fees::total` and no other `total`
-    #[test]
-    fn a_local_bound_to_a_call_is_typed_by_what_the_call_returns() {
-        let (_dir, caches) = caches("returns", &[
-            ("src/fees.rs", "pub struct Fees;\nimpl Fees {\n    pub fn total(&self) -> u32 { 3 }\n}\npub fn make_fees() -> Fees { Fees }\n"),
-            ("src/other.rs", "pub struct Other;\nimpl Other {\n    pub fn total(&self) -> u32 { 4 }\n}\n"),
-            ("tests/fees.rs", "use fees::make_fees;\n#[test]\nfn totals() {\n    let f = make_fees();\n    assert_eq!(f.total(), 3);\n}\n"),
-        ]);
-        let idx = index(&caches);
-        let refs: Vec<(&str, Evidence)> = idx
-            .covering(def(&caches, "src/fees.rs", "total"))
-            .iter()
-            .map(|r| (r.site.name.as_str(), r.evidence))
-            .collect();
-        assert_eq!(refs, [("totals", Evidence::ReceiverType)]);
-        assert!(!idx.is_covered(def(&caches, "src/other.rs", "total")));
-    }
-
-    // go's `(value, error)`: the first name holds the value
-    #[test]
-    fn a_go_constructor_returning_a_tuple_types_its_first_name() {
-        let (_dir, caches) = caches("go_tuple", &[
-            ("billing/ledger.go", "package billing\n\ntype Ledger struct{}\n\nfunc Open() (*Ledger, error) { return &Ledger{}, nil }\n\nfunc (l *Ledger) Post(n int) {}\n"),
-            ("audit/log.go", "package audit\n\ntype Log struct{}\n\nfunc (g *Log) Post(n int) {}\n"),
-            ("billing/ledger_test.go", "package billing\n\nfunc TestPost(t *testing.T) {\n\tl, err := Open()\n\tl.Post(1)\n}\n"),
-        ]);
-        let idx = index(&caches);
-        let refs: Vec<(&str, Evidence)> = idx
-            .covering(def(&caches, "billing/ledger.go", "Post"))
-            .iter()
-            .map(|r| (r.site.name.as_str(), r.evidence))
-            .collect();
-        assert_eq!(refs, [("TestPost", Evidence::ReceiverType)]);
-        assert!(!idx.is_covered(def(&caches, "audit/log.go", "Post")));
-    }
-
-    // An integration test names its crate, not a file: `acme_billing::charge` is whatever the crate's
-    // `lib.rs` defines or re-exports as `charge`. Another crate's `charge.rs` is not it.
-    #[test]
-    fn a_crate_path_reaches_what_the_crate_root_exports() {
-        let (_dir, caches) = caches("crates", &[
-            ("crates/billing/src/lib.rs", "pub mod charge;\nmod fees;\npub use charge::charge;\n"),
-            ("crates/billing/src/charge.rs", "pub fn charge(c: u64) -> u64 { c }\n"),
-            (
-                "crates/billing/src/fees.rs",
-                "#[cfg(test)]\nmod tests {\n    #[test]\n    fn via_root() {\n        assert_eq!(crate::charge(3), 3);\n    }\n}\n",
-            ),
-            (
-                "crates/billing/tests/api.rs",
-                "use acme_billing::charge;\n#[test]\nfn charges() {\n    assert_eq!(charge(1), 1);\n}\n#[test]\nfn charges_qualified() {\n    assert_eq!(acme_billing::charge(2), 2);\n}\n",
-            ),
-            ("crates/ledger/src/lib.rs", "pub mod charge;\n"),
-            ("crates/ledger/src/charge.rs", "pub fn charge(c: u64) -> u64 { c + 1 }\n"),
-        ]);
-        let projects = vec![
-            ("acme-billing".to_string(), "crates/billing".to_string()),
-            ("acme-ledger".to_string(), "crates/ledger".to_string()),
-        ];
-        let idx = build(&caches, &projects, &ContractIndex::default());
-        let mut refs: Vec<&str> = idx
-            .covering(def(&caches, "crates/billing/src/charge.rs", "charge"))
-            .iter()
-            .map(|r| r.site.name.as_str())
-            .collect();
-        refs.sort();
-        assert_eq!(refs, ["charges", "charges_qualified", "via_root"]);
-        assert!(!idx.is_covered(def(&caches, "crates/ledger/src/charge.rs", "charge")));
-        // with no manifests to name the crates, the same calls stay unresolved rather than guessed at
-        assert!(!index(&caches).is_covered(def(&caches, "crates/billing/src/charge.rs", "charge")));
-    }
-
-    // A test reaches what the functions it calls call, the nearest covered caller first
-    #[test]
-    fn reach_walks_callers_up_to_the_nearest_tested_one() {
-        let (_dir, caches) = caches("reach", &[(
-            "src/pay.rs",
-            "pub fn charge() -> u32 { fee() }\nfn fee() -> u32 { rate() }\nfn rate() -> u32 { 3 }\nfn orphan() -> u32 { rate() }\n\
-             #[cfg(test)]\nmod tests {\n    #[test]\n    fn charges() {\n        assert_eq!(super::charge(), 3);\n    }\n}\n",
-        )]);
-        let g = crate::graph::build_graph(&caches, &ContractIndex::default());
-        let cov = index(&caches);
-        let reach = |name: &str, max: usize| {
-            g.tests_reaching(&cov, def(&caches, "src/pay.rs", name), max).map(|r| {
-                let via: Vec<&str> = r.via.iter().map(|&i| g.name(i)).collect();
-                let tests: Vec<&str> = r.tests.iter().map(|t| t.site.name.as_str()).collect();
-                (r.hops, via.join(","), tests.join(","))
-            })
-        };
-        let charged = |hops: usize| Some((hops, "charge".to_string(), "charges".to_string()));
-        assert_eq!(reach("charge", 8), charged(0));
-        assert_eq!(reach("fee", 8), charged(1));
-        // `orphan` calls it too, but nothing tests `orphan`: the walk goes on past it
-        assert_eq!(reach("rate", 8), charged(2));
-        assert_eq!(reach("rate", 1), None, "past the hop limit nothing is in reach");
-        assert_eq!(reach("orphan", 8), None, "no test calls it or anything that calls it");
-    }
-
-    // C and C++ are one runtime family; Rust and TypeScript are not
-    #[test]
-    fn families_bridge_c_and_cpp_only() {
-        assert_eq!(Language::C.family(), Language::Cpp.family());
-        assert_eq!(Language::JavaScript.family(), Language::TypeScript.family());
-        assert_ne!(Language::Rust.family(), Language::TypeScript.family());
-        assert_ne!(Language::Go.family(), Language::Rust.family());
-    }
-}
+mod tests;

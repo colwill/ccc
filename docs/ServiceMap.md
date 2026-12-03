@@ -246,13 +246,15 @@ dependencies: unchanged against main
 
 - **One module or several, the map is the same.** With a single `go.mod` at the root, an import such as `example.com/shop/pkg/money` is tied to a service through its path and the package it declares. With one `go.mod` per service, ccc also reads each `module` line. Both layouts give the edges above.
 - **Imports tell same-named packages apart.** A Go call names its package (`store.Get`). ccc reads the file's import of that package, matches the path against the `module` lines of the project's `go.mod` files, and ties the call to the service that owns the package's directory. So two services that each have an `internal/store` with a `Get` stay apart, and `http.Get` beside a service's own `Get` is external rather than ambiguous. The package name alone is used only when the import doesn't reach a module, for example in a file outside every `go.mod`.
-- **Run the commands from the root.** `ccc insights` prints one command per language under `test_triggers.commands`, with package paths relative to the root:
+- **Run the commands from the root.** `ccc insights` prints one command per Go package under `test_triggers.commands`, since a test's name is unique only within its package. Each runs in the package's own module, through `go -C` when that module is below the root:
 
   ```
-  go test -run '^(TestRound|TestCharge|TestCheckoutRounds)$' ./pkg/money ./services/billing ./services/gateway
+  go test -run '^(TestRound)$' ./pkg/money
+  go -C services/billing test -run '^(TestCharge)$' .
+  go -C services/gateway test -run '^(TestCheckoutRounds)$' .
   ```
 
-  It runs as it is with a single root `go.mod`, or with a `go.work` listing every module. With one module per service and no `go.work`, Go refuses it from the root (`go: cannot find main module`). Commit a `go.work`, or create one in CI before running the command: `go work init && go work use -r .`.
+  So they run as they are with a single root `go.mod`, one per service, or a `go.work`. A test file outside every module gets a `null` command and the reason.
 
 ## In CI
 
@@ -269,9 +271,9 @@ Then pick how fine-grained the selection should be:
 |---|---|---|
 | the services to test | `ccc changes --base origin/main` | `.services_to_test`, and `.impact` for why |
 | the tests to run, and a command for them | `ccc insights --base origin/main` | `.test_triggers.run`, `.test_triggers.commands` |
-| to fail on changed code no test calls | `ccc changes --base origin/main --fail-untested` | the exit code |
+| to fail on changed code no test reaches | `ccc changes --base origin/main --fail-untested` | the exit code |
 
-`ccc changes` lists only the tests that call a changed function directly. `ccc insights` follows the call graph out from the change, so `test_triggers.run` also holds tests that reach it through other functions, each with its `distance` and `reason`. When the selection is 80% or more of the whole suite, `test_triggers.full_suite_advised` is `true`: run everything instead.
+`ccc changes` labels how each changed function is covered. `ccc insights` follows the call graph out from the change, so `test_triggers.run` also holds tests that reach it through other functions, each with its `distance` and `reason`. When `test_triggers.complete` is `false`, a test may reach the change that `run` leaves out, or something changed that nothing traces. Run everything then. When the selection is 80% or more of the whole suite, `test_triggers.full_suite_advised` is `true`: run everything instead.
 
 One test job per affected service, on GitHub Actions:
 
@@ -311,10 +313,12 @@ Only the triggered Go tests, in one job:
 
 ```sh
 ccc insights --base "origin/$BASE" > insights.json
-if jq -e '.test_triggers.full_suite_advised' insights.json >/dev/null; then
+# the whole suite unless the selection is known to cover the change, and every Go test in it has a command
+if jq -e '.test_triggers | .full_suite_advised or (.complete | not)
+          or any(.commands[]; .language == "go" and .command == null)' insights.json >/dev/null; then
   go test $(go list -m -f '{{.Dir}}/...')   # every module; `./...` fails at a go.work root
 else
-  jq -r '.test_triggers.commands[] | select(.language == "go") | .command' insights.json | sh
+  jq -r '.test_triggers.commands[] | select(.language == "go") | .command' insights.json | sh -e
 fi
 ```
 

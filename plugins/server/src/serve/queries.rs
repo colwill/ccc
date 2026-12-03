@@ -285,6 +285,8 @@ pub(super) fn q_file(map: &MapState, key: &str) -> Result<Value, String> {
         "refs": c.refs.iter().map(|r| json!({
             "caller": r.caller, "call_line": r.call_line,
             "target": r.target_name, "target_line": r.target_line,
+            // one of several same-named definitions the call may reach
+            "ambiguous": r.ambiguous,
         })).collect::<Vec<_>>(),
         "notes": c.notes.iter().map(|n| json!({
             "line": n.line, "text": n.text,

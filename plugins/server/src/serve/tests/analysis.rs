@@ -95,6 +95,70 @@ fn test_triggers_render_the_observed_selection_asked_for() {
     assert!(!plain.contains("observed"), "{plain}");
 }
 
+// What is said rather than run gets its own lists, an untraced change says the run list is incomplete, and
+// a language no runner selects by name gets a reason in place of a command
+#[test]
+fn test_triggers_say_what_is_not_run_and_when_the_list_is_incomplete() {
+    let v = json!({
+        "available": true,
+        "complete": false,
+        "counts": {"unmapped": 2, "uncertain": 1, "unattributed": 1, "tests_to_run": 1},
+        "run": [{"test": "test_full", "owner": "TestRefund", "file": "tests/test_api.py", "line": 9, "distance": 0,
+                 "reason": "it changed"}],
+        "uncertain": [{"test": "joins", "file": "tests/sep_test.rs", "line": 2,
+                       "reason": "its call may reach join or another definition answering to the same name"}],
+        "unattributed": [{"file": "tests/test_smoke.py", "line": 3, "covers": ["charge"]}],
+        "unmapped": [
+            {"kind": "definition", "file": "src/money.rs", "name": "FEE", "definition": "const", "lines": [3, 3]},
+            {"kind": "file", "file": "NOTES.txt", "status": "added"},
+        ],
+        "commands": [{"language": "c", "command": null, "selects": 2,
+                      "reason": "C tests run from the executable that registers them"}],
+    });
+    let page = Page::from(&json!({}), 25);
+    let out = md_triggers(&v, &json!({}), None, page);
+    assert!(out.contains("INCOMPLETE: the run list may miss tests - 2 change(s) nothing traces, 1 test(s)"), "{out}");
+    assert!(out.contains("tests/test_api.py:9 TestRefund.test_full - it changed"), "{out}");
+    assert!(out.contains("## uncertain") && out.contains("joins - its call may reach join"), "{out}");
+    assert!(out.contains("tests/test_smoke.py:3 the file's top level reaches charge"), "{out}");
+    assert!(out.contains("src/money.rs:3 const FEE") && out.contains("NOTES.txt added file the map does not read"), "{out}");
+    assert!(out.contains("(no command for c 2 test(s): C tests run"), "{out}");
+    let whole = md_triggers(&json!({"available": true, "complete": true}), &json!({}), None, page);
+    assert!(!whole.contains("INCOMPLETE"), "{whole}");
+}
+
+// Each changed function reads as its coverage label says: an empty `tested_by` is not "untested" when the
+// function is reached through its callers, or only by test code naming no test
+#[test]
+fn changes_render_each_function_by_its_coverage_label() {
+    let f = |function: &str, extra: Value| {
+        let mut v = json!({"file": "src/a.rs", "lines": [1, 2], "function": function, "services": [], "tested_by": []});
+        for (k, x) in extra.as_object().unwrap() {
+            v[k] = x.clone();
+        }
+        v
+    };
+    let v = json!({
+        "available": true,
+        "counts": {"unattributed": 1, "uncertain": 1, "unresolved_test_calls": 3},
+        "changed_functions": [
+            f("reached", json!({"coverage": "reachable", "distance": 1, "reached_via": ["charge"],
+                                "reached_by": [{"test": "charges"}]})),
+            f("setup", json!({"coverage": "unattributed",
+                              "unattributed": [{"file": "tests/test_smoke.py", "line": 3}]})),
+            f("sep", json!({"coverage": "uncertain", "maybe_tested_by": [{"test": "joins"}]})),
+            f("lost", json!({"coverage": "untested"})),
+        ],
+    });
+    let out = md_changes(&v, Page::from(&json!({}), 25));
+    assert!(out.contains("0 untested, 1 unattributed, 1 uncertain"), "{out}");
+    assert!(out.contains("3 test call(s) name nothing the map holds"), "{out}");
+    assert!(out.contains("reached [] reachable: 1 call(s) below charge - by charges"), "{out}");
+    assert!(out.contains("setup [] UNATTRIBUTED: test code naming no test reaches it - top level of tests/test_smoke.py:3"), "{out}");
+    assert!(out.contains("sep [] UNCERTAIN: a call that may reach another definition, from joins"), "{out}");
+    assert!(out.contains("lost [] UNTESTED"), "{out}");
+}
+
 // Call every analysis tool the way an agent would: each renders as markdown rather than raw JSON,
 // and a list it cannot fit says how to get the rest.
 #[test]

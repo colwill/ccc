@@ -144,6 +144,11 @@ pub struct Func {
     // true when test code: inside a test scope (a Rust `mod tests`), or marked
     // as a test by the language (`#[test]`, `[Fact]`, `@(test)`, a zig `test` block)
     pub test_ctx: bool,
+    // marked as a test by the language itself - `#[test]`, `[Fact]`, `@(test)`, gtest `TEST(..)`, a zig
+    // `test` block - so its runner selects it by this definition. Narrower than `test_ctx`, which a helper
+    // inside a test scope holds too; `conventions::is_runnable_test` reads the languages that mark nothing.
+    #[serde(default)]
+    pub test: bool,
     // the type this is a method of, when it is one (Rust `impl T`, a Go
     // receiver, a C++/TS class). Together with `name` this addresses a method
     // precisely enough to resolve a call through its receiver's type.
@@ -188,6 +193,21 @@ pub struct Ref {
     pub target_col: usize,
     pub target_name: String,
     pub target_ret: Option<String>,
+    // The file defines what the call names more than once - overloads, `#[cfg]` variants - so this is one
+    // of the definitions it may reach, not the one it does: there is one such ref per definition, and
+    // nothing here says which runs.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ambiguous: bool,
+}
+
+// A test a suite registers by title instead of defining - a jest `it("charges")` callback, a catch2
+// `TEST_CASE("charges")` block - with the lines from its registration to the end of its body. It is no
+// definition: its calls carry the label as their caller, and an edit inside it lands in no function.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Label {
+    pub name: String,
+    pub start_line: usize,
+    pub end_line: usize,
 }
 
 // A free-form "note" (TODO/FIXME/NOTE/...).
@@ -231,6 +251,8 @@ pub struct FileCache {
     pub withdrawn: Vec<(usize, usize)>,
     // where a type is built rather than called: a struct literal, a `new`
     pub constructs: Vec<CallSite>,
+    // the tests registered by title, and the lines each spans
+    pub labels: Vec<Label>,
 }
 
 impl FileCache {
@@ -238,7 +260,8 @@ impl FileCache {
         Counts {
             funcs: self.funcs.len(),
             consts: self.consts.len(),
-            refs: self.refs.len(),
+            // a call that may reach any of several definitions is one call, resolved to none of them
+            refs: self.refs.iter().filter(|r| !r.ambiguous).count(),
             notes: self.notes.len(),
             mods: self.modules.len(),
             reexports: self

@@ -244,3 +244,66 @@ fn constructions_are_sites_in_every_language() {
         assert!(ex.constructs.iter().all(|c| c.caller == "f"), "{}: {:?}", lang.as_str(), ex.constructs);
     }
 }
+
+// A name the file defines twice - `#[cfg]` variants, overloads - is a call to one of them that the source
+// cannot settle: a ref to each, marked as one it may reach, and never the first standing in for both
+#[test]
+fn a_call_to_a_name_defined_twice_names_each_as_one_it_may_reach() {
+    let src = "#[cfg(unix)]\n\
+               fn sep() -> char { '/' }\n\
+               #[cfg(windows)]\n\
+               fn sep() -> char { ';' }\n\
+               fn join() -> char { sep() }\n\
+               fn once() -> char { join() }\n";
+    let ex = extract(Language::Rust, src).unwrap();
+    let to_sep: Vec<(usize, bool)> =
+        ex.refs.iter().filter(|r| r.target_name == "sep").map(|r| (r.target_line, r.ambiguous)).collect();
+    assert_eq!(to_sep, [(2, true), (4, true)]);
+    // a name defined once is the call's target, as it always was
+    let to_join: Vec<(usize, bool)> =
+        ex.refs.iter().filter(|r| r.target_name == "join").map(|r| (r.target_line, r.ambiguous)).collect();
+    assert_eq!(to_join, [(5, false)]);
+}
+
+// the language's own test mark is kept on the definition; a helper in the same test module has none
+#[test]
+fn a_marked_test_is_told_apart_from_a_helper_beside_it() {
+    let src = "#[cfg(test)]\n\
+               mod tests {\n\
+               \x20   fn sample() -> u8 { 1 }\n\
+               \x20   #[test]\n\
+               \x20   fn parses() { sample(); }\n\
+               }\n";
+    let ex = extract(Language::Rust, src).unwrap();
+    let marks: Vec<(&str, bool, bool)> = ex.funcs.iter().map(|f| (f.name.as_str(), f.test, f.test_ctx)).collect();
+    assert_eq!(marks, [("sample", false, true), ("parses", true, true)]);
+}
+
+// A test registered by title has no definition, so an edit inside it lands in none: its lines are kept
+// instead, from the registration to the closing brace, nested suites included
+#[test]
+fn a_registered_test_keeps_the_lines_it_spans() {
+    let src = "describe(\"billing\", () => {\n\
+               \x20 const client = make();\n\
+               \x20 it(\"charges\", () => {\n\
+               \x20   expect(charge(client)).toBe(1);\n\
+               \x20 });\n\
+               });\n\
+               test(\n\
+               \x20 \"refunds\",\n\
+               \x20 () => { refund(); },\n\
+               );\n";
+    let ex = extract(Language::TypeScript, src).unwrap();
+    let spans: Vec<(&str, usize, usize)> =
+        ex.labels.iter().map(|l| (l.name.as_str(), l.start_line, l.end_line)).collect();
+    assert_eq!(
+        spans,
+        [("describe(\"billing\")", 1, 6), ("it(\"charges\")", 3, 5), ("test(\"refunds\")", 7, 9)]
+    );
+    // catch2 registers the block after its macro - a title on a line of its own still belongs to it
+    let src = "TEST_CASE(\"prices round\", \"[billing]\")\n{\n    REQUIRE(round(1.5) == 2);\n}\n";
+    let ex = extract(Language::Cpp, src).unwrap();
+    let spans: Vec<(&str, usize, usize)> =
+        ex.labels.iter().map(|l| (l.name.as_str(), l.start_line, l.end_line)).collect();
+    assert_eq!(spans, [("prices round", 1, 4)]);
+}

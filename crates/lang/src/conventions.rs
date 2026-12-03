@@ -1,4 +1,6 @@
 use crate::extract::BDD_REGISTRARS;
+use crate::languages::Language;
+use crate::model::Func;
 
 // C++ test registrations, shared by the map and the C++ probe so both name a test the way its runner
 // selects it. gtest and boost define a function: `TEST(Billing, Charges) { .. }` is `Billing.Charges`.
@@ -57,6 +59,44 @@ pub fn is_test_fn_name(name: &str) -> bool {
 // Coverage and triggers both ask this: a test is the coverage, and a changed test is run, not traced.
 pub fn is_test_code(path: &str, test_ctx: bool, name: &str) -> bool {
     test_ctx || is_test_path(path) || is_test_fn_name(name)
+}
+
+// Is `f` a test its runner selects - not merely test code? A helper beside the tests is test code, and what
+// it reaches runs under the tests that call it, so it is never listed as a test itself. A language that marks
+// a test on the definition (`#[test]`, `[Fact]`, `@(test)`, gtest `TEST(..)`, a zig `test` block) says so
+// outright; the rest are read by the rule their own runner collects by.
+pub fn is_runnable_test(lang: Language, path: &str, f: &Func) -> bool {
+    if f.test {
+        return true;
+    }
+    match lang {
+        // `go test` runs package-level `TestX`, `FuzzX`, `ExampleX` and (with `-bench`) `BenchmarkX` from a
+        // `_test.go` file. A method is a suite's, which only its runner reaches.
+        Language::Go => f.owner.is_none() && path.ends_with("_test.go") && is_go_test_name(&f.name),
+        // pytest and unittest collect `test*` functions and methods from `test*.py` and `*_test.py` - never
+        // from a `conftest.py`, whose functions are fixtures
+        Language::Python => {
+            f.name.starts_with("test") && is_python_test_file(path) && is_test_code(path, f.test_ctx, &f.name)
+        }
+        // Unity, cmocka and their kin register `test_x` functions by hand: the name is the only mark there is
+        Language::C => is_test_code(path, f.test_ctx, &f.name) && is_test_fn_name(&f.name),
+        _ => false,
+    }
+}
+
+// what `go test` treats as a test: `Test`, `Fuzz`, `Example` or `Benchmark`, then nothing or a name that does
+// not start with a lower-case letter - `TestMain` is the package's setup, not a test
+fn is_go_test_name(name: &str) -> bool {
+    name != "TestMain"
+        && ["Test", "Fuzz", "Example", "Benchmark"].iter().any(|p| {
+            name.strip_prefix(p).is_some_and(|rest| !rest.starts_with(|c: char| c.is_lowercase()))
+        })
+}
+
+// the files pytest and unittest collect by default: `test*.py`, `*_test.py`
+fn is_python_test_file(path: &str) -> bool {
+    let file = path.rsplit(['/', '\\']).next().unwrap_or(path);
+    file.strip_suffix(".py").is_some_and(|stem| stem.starts_with("test") || stem.ends_with("_test"))
 }
 
 // test files by path conventions that I am aware of
@@ -147,6 +187,52 @@ mod tests {
         assert!(is_test_code("src/parse.rs", true, "parses_hunks"), "inside `mod tests`");
         assert!(is_test_code("pkg/store/store.go", false, "TestGet"), "named for a runner");
         assert!(!is_test_code("src/parse.rs", false, "parse"));
+    }
+
+    fn func(name: &str, owner: Option<&str>, test: bool, test_ctx: bool) -> Func {
+        Func {
+            line: 1,
+            col: 1,
+            name: name.to_string(),
+            ret: None,
+            comment: None,
+            start_line: 1,
+            end_line: 2,
+            head_line: 1,
+            test_ctx,
+            test,
+            owner: owner.map(str::to_string),
+            param_types: Vec::new(),
+            metrics: Default::default(),
+        }
+    }
+
+    // A runner selects a test, not a helper beside it: what the helper reaches runs under the tests calling it
+    #[test]
+    fn runnable_tests_by_the_rule_their_runner_collects_by() {
+        // marked by the language: the mark is the whole rule, and a helper in the same `mod tests` has none
+        assert!(is_runnable_test(Language::Rust, "src/parse.rs", &func("parses", None, true, true)));
+        assert!(!is_runnable_test(Language::Rust, "src/parse.rs", &func("sample", None, false, true)));
+        assert!(!is_runnable_test(Language::Rust, "src/parse/tests.rs", &func("test_fixture", None, false, false)));
+        // go: a package-level `TestX` in a `_test.go` file - not a suite's method, not the package's setup
+        assert!(is_runnable_test(Language::Go, "pkg/store/store_test.go", &func("TestGet", None, false, false)));
+        assert!(is_runnable_test(Language::Go, "pkg/store/store_test.go", &func("Test", None, false, false)));
+        assert!(is_runnable_test(Language::Go, "pkg/store/store_test.go", &func("Example_get", None, false, false)));
+        assert!(!is_runnable_test(Language::Go, "pkg/store/store_test.go", &func("Testing", None, false, false)));
+        assert!(!is_runnable_test(Language::Go, "pkg/store/store_test.go", &func("TestMain", None, false, false)));
+        assert!(!is_runnable_test(Language::Go, "pkg/store/store_test.go", &func("TestGet", Some("Suite"), false, false)));
+        assert!(!is_runnable_test(Language::Go, "pkg/store/store.go", &func("TestGet", None, false, false)));
+        assert!(!is_runnable_test(Language::Go, "pkg/store/store_test.go", &func("newStore", None, false, false)));
+        // python: `test*` in a file pytest collects, methods included; a conftest holds fixtures
+        assert!(is_runnable_test(Language::Python, "tests/test_money.py", &func("test_charge", None, false, false)));
+        assert!(is_runnable_test(Language::Python, "shop/tests.py", &func("test_refund", Some("RefundCase"), false, false)));
+        assert!(is_runnable_test(Language::Python, "app/money_test.py", &func("testCharge", None, false, false)));
+        assert!(!is_runnable_test(Language::Python, "tests/test_money.py", &func("make_account", None, false, false)));
+        assert!(!is_runnable_test(Language::Python, "tests/conftest.py", &func("test_db", None, false, false)));
+        assert!(!is_runnable_test(Language::Python, "tests/helpers.py", &func("test_data", None, false, false)));
+        // js and ts tests are the callbacks their registrars name, never a named function
+        assert!(!is_runnable_test(Language::TypeScript, "web/app.test.ts", &func("renderApp", None, false, false)));
+        assert!(!is_runnable_test(Language::TypeScript, "web/app.test.ts", &func("test_render", None, false, false)));
     }
 
     #[test]

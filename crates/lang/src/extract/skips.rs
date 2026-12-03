@@ -109,8 +109,11 @@ pub(super) fn apply_skips(ctx: &mut Ctx) -> bool {
     ctx.uses.retain(|u| !hit(u.line));
     ctx.constructs.retain(|u| !hit(u.line));
     ctx.imports.retain(|i| !hit(i.line));
-    ctx.free_index.retain(|_, &mut (l, _, _)| !hit(l));
-    ctx.method_index.retain(|_, &mut (l, _, _)| !hit(l));
+    ctx.labels.retain(|l| !hit(l.start_line));
+    // a name one of whose definitions is withdrawn may still reach that one, so the rest cannot stand
+    // for it - the name resolves to nothing rather than to what is left
+    ctx.free_index.retain(|_, targets| !targets.iter().any(|&(l, _, _)| hit(l)));
+    ctx.method_index.retain(|_, targets| !targets.iter().any(|&(l, _, _)| hit(l)));
     spans.sort_unstable();
     spans.dedup();
     ctx.withdrawn = spans;

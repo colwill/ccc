@@ -940,10 +940,11 @@ fn test_triggers_follow_the_diff_through_the_call_graph() {
     drop(dir);
 }
 
-// A test is run, never traced: editing one triggers no other test and leaves no gap. A dotfile is
-// not part of the change - though a credential added to one is still a secret the branch adds.
+// A test is run, never traced: editing one reruns it - the edited helper beside it reruns it too - and
+// triggers no other test and leaves no gap. A dotfile is not part of the change - though a credential
+// added to one is still a secret the branch adds.
 #[test]
-fn a_changed_test_triggers_nothing_and_dotfiles_are_no_change() {
+fn a_changed_test_reruns_itself_alone_and_dotfiles_are_no_change() {
     let (dir, _) = map(
         "testedit",
         &[
@@ -1000,8 +1001,11 @@ fn a_changed_test_triggers_nothing_and_dotfiles_are_no_change() {
     assert_eq!(changes["untested"], json!([]));
 
     let t = &v["test_triggers"];
-    assert_eq!(t["run"], json!([]), "an edited test triggers no other test");
+    let run = t["run"].as_array().unwrap();
+    assert_eq!(run.len(), 1, "an edited test triggers no other test: {run:?}");
+    assert_eq!((&run[0]["test"], &run[0]["changed"], &run[0]["helpers"]), (&json!("charges"), &json!(true), &json!(["sample"])));
     assert_eq!(t["add"], json!([]), "and is no coverage gap");
+    assert_eq!(t["complete"], true, "every change is traced: {}", t["unmapped"]);
     drop(dir);
 }
 
@@ -1113,7 +1117,16 @@ fn a_recorded_run_selects_the_fixtures_that_executed_the_change() {
     assert_eq!(picked("minimal"), vec!["test_refund"]);
     assert_eq!(o["minimal"]["exact"], true);
     let cmd = o["minimal"]["commands"][0]["command"].as_str().unwrap();
-    assert_eq!(cmd, "pytest -k \"test_refund\"");
+    // the node id, not `-k`: a substring filter would take every test whose name holds this one
+    assert_eq!(cmd, "pytest tests/test_api.py::test_refund");
+    // and the static run list carries what the record saw, so the two cannot disagree
+    let run: Vec<(&str, &str)> = v["test_triggers"]["run"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| (r["test"].as_str().unwrap(), r["evidence"].as_str().unwrap()))
+        .collect();
+    assert_eq!(run, [("test_refund", "observed"), ("test_soak", "observed")]);
     // each fixture says how many times it ran the changed function
     let soak = &o["safe"]["fixtures"][1];
     assert_eq!(soak["ran"], json!([{"function": "Fee", "file": "svc/fee.go", "calls": 400}]), "{soak}");
@@ -1131,6 +1144,134 @@ fn a_recorded_run_selects_the_fixtures_that_executed_the_change() {
     assert_eq!(fee["tested_by_sites"][0]["calls"], 2);
     // and no gap is reported for a function a run saw executed
     assert!(v["test_triggers"]["add"].as_array().unwrap().is_empty(), "{}", v["test_triggers"]["add"]);
+    drop(dir);
+}
+
+// `main` holds what is on disk, and `work` branches off it
+fn base_and_branch(d: &std::path::Path) {
+    run_git(d, &["init", "-q", "-b", "main"]);
+    run_git(d, &["add", "-A"]);
+    run_git(d, &["-c", "user.email=t@t", "-c", "user.name=t", "-c", "commit.gpgsign=false", "commit", "-qm", "base"]);
+    run_git(d, &["checkout", "-q", "-b", "work"]);
+}
+
+// the payload for the tree as it stands now
+fn insights_of(d: &std::path::Path) -> Value {
+    let files = scan::collect_files(d).unwrap();
+    let caches = scan::build_caches(d, &files);
+    insights(&caches, d, "demo", "ts", None)
+}
+
+// A helper is no test: editing one reruns exactly the tests that call it, by their node ids
+#[test]
+fn a_changed_helper_reruns_the_tests_that_call_it_and_no_other() {
+    let test_file = |sample: &str| {
+        format!(
+            "from app.money import charge\n\ndef sample():\n    return {sample}\n\n\
+             def test_charges():\n    assert charge(sample()) == 1\n\n\
+             def test_other():\n    assert charge(2) == 2\n"
+        )
+    };
+    let (dir, _) = map(
+        "helperedit",
+        &[("app/money.py", "def charge(cents):\n    return cents\n"), ("tests/test_money.py", &test_file("1"))],
+    );
+    let d = dir.path();
+    base_and_branch(d);
+    std::fs::write(d.join("tests/test_money.py"), test_file("1 + 0")).unwrap();
+
+    let t = &insights_of(d)["test_triggers"];
+    let run: Vec<(&str, &Value, &Value)> =
+        t["run"].as_array().unwrap().iter().map(|r| (r["test"].as_str().unwrap(), &r["changed"], &r["helpers"])).collect();
+    assert_eq!(run, [("test_charges", &json!(false), &json!(["sample"]))]);
+    assert_eq!(t["commands"][0]["command"], "pytest tests/test_money.py::test_charges");
+    assert_eq!(t["complete"], true, "{}", t["unmapped"]);
+    drop(dir);
+}
+
+// A test registered by title is no definition, so an edit inside one lands in none - but it is still an
+// edit to that test, and reruns it. An edit outside every test, and a file the map does not read, are
+// changes no test is tied to: the list says it is incomplete rather than look whole.
+#[test]
+fn an_edit_inside_a_registered_test_reruns_it_and_one_outside_any_is_unmapped() {
+    let suite = |top: &str, refund: &str| {
+        format!(
+            "import {{ charge }} from \"../app/money\";\n{top}\n\
+             describe(\"billing\", () => {{\n  it(\"charges\", () => {{\n    expect(charge(1)).toBe(1);\n  }});\n\
+             \x20 it(\"refunds\", () => {{\n    expect(charge({refund})).toBe({refund});\n  }});\n}});\n"
+        )
+    };
+    let (dir, _) = map(
+        "labeledit",
+        &[
+            ("app/money.ts", "export function charge(n: number): number {\n  return n;\n}\n"),
+            ("tests/money.test.ts", &suite("", "-1")),
+        ],
+    );
+    let d = dir.path();
+    base_and_branch(d);
+    // a line inside `refunds`, nothing else
+    std::fs::write(d.join("tests/money.test.ts"), suite("", "-2")).unwrap();
+    let v = insights_of(d);
+    let t = &v["test_triggers"];
+    let run: Vec<(&str, &Value)> =
+        t["run"].as_array().unwrap().iter().map(|r| (r["test"].as_str().unwrap(), &r["changed"])).collect();
+    assert_eq!(run, [("it(\"refunds\")", &json!(true))]);
+    assert_eq!((&t["complete"], &t["unmapped"]), (&json!(true), &json!([])));
+    // nothing names the runner here, so no command - and the reason, rather than a guess at jest
+    assert_eq!(t["commands"][0]["command"], Value::Null);
+    assert!(t["commands"][0]["reason"].as_str().unwrap().contains("package.json"), "{}", t["commands"]);
+
+    // a statement at the file's top level, and a file in no language the map reads
+    std::fs::write(d.join("tests/money.test.ts"), suite("console.log(\"loaded\");", "-2")).unwrap();
+    std::fs::write(d.join("NOTES.txt"), "run the slow suite too\n").unwrap();
+    let v = insights_of(d);
+    let t = &v["test_triggers"];
+    let unmapped: Vec<(&str, &str)> = t["unmapped"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|u| (u["kind"].as_str().unwrap(), u["file"].as_str().unwrap()))
+        .collect();
+    assert_eq!(unmapped, [("module_code", "tests/money.test.ts"), ("file", "NOTES.txt")]);
+    assert_eq!(t["complete"], false);
+    assert_eq!(t["run"][0]["test"], "it(\"refunds\")", "what is traced still runs");
+    drop(dir);
+}
+
+// `#[cfg]` variants share a name, and nothing in the source says which one a call reaches: a test calling
+// through one is a test that *may* run the edited variant - listed as such, never run as if it did
+#[test]
+fn a_call_that_may_reach_either_definition_is_uncertain_and_not_run() {
+    let sep = |unix: &str| {
+        format!(
+            "#[cfg(unix)]\npub fn sep() -> char {{ '{unix}' }}\n#[cfg(windows)]\npub fn sep() -> char {{ '\\\\' }}\n\
+             pub fn join(a: &str) -> String {{ let mut s = a.to_string(); s.push(sep()); s }}\n"
+        )
+    };
+    let (dir, _) = map(
+        "cfgmaybe",
+        &[
+            ("src/sep.rs", &sep("/")),
+            ("tests/sep_test.rs", "#[test]\nfn joins() { assert!(!sep::join(\"a\").is_empty()); }\n"),
+        ],
+    );
+    let d = dir.path();
+    base_and_branch(d);
+    std::fs::write(d.join("src/sep.rs"), sep("|")).unwrap();
+
+    let v = insights_of(d);
+    let t = &v["test_triggers"];
+    assert_eq!(t["run"], json!([]), "nothing says `join` reaches the edited `sep`");
+    assert_eq!(t["complete"], false, "a test the run list leaves out may reach the change");
+    let maybe: Vec<&str> = t["uncertain"].as_array().unwrap().iter().map(|m| m["test"].as_str().unwrap()).collect();
+    assert_eq!(maybe, ["joins"]);
+    // the change report says the same of it
+    let changed = v["changes"]["changed_functions"].as_array().unwrap();
+    let edited = changed.iter().find(|f| f["function"] == "sep").unwrap();
+    assert_eq!((&edited["coverage"], &edited["tested"]), (&json!("uncertain"), &json!(false)), "{edited}");
+    assert_eq!(edited["maybe_tested_by"][0]["test"], "joins");
+    assert_eq!(v["changes"]["untested"], json!([]), "a test may reach it, so it is no gap either");
     drop(dir);
 }
 

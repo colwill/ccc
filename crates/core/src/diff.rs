@@ -60,6 +60,98 @@ fn status_label(kind: char) -> &'static str {
     }
 }
 
+// What every patch ccc reads asks of git, whatever the user's or the repository's config says: no external
+// diff tool and no textconv filter standing in for the patch, no colour codes in it, the `a/` and `b/`
+// prefixes the parsers strip (not `diff.noprefix`'s none or `diff.mnemonicPrefix`'s `c/` and `w/`), and hunks
+// never merged across the unchanged lines between them (`diff.interHunkContext`), which would count those
+// lines as changed.
+pub const PATCH_ARGS: &[&str] = &[
+    "--no-ext-diff",
+    "--no-textconv",
+    "--no-color",
+    "--src-prefix=a/",
+    "--dst-prefix=b/",
+    "--inter-hunk-context=0",
+];
+
+// A path git prints as it is, not as `"caf\303\251.rs"` - a name it still has to quote (a quote, a tab or a
+// newline in it) is unquoted by `unquote`
+pub const RAW_PATHS: [&str; 2] = ["-c", "core.quotePath=false"];
+
+// The `--unified=0` patch of `refs` (the base, then HEAD unless the working tree is meant), as `parse_hunks`
+// and `parse_removals` read it
+pub fn hunk_diff(root: &Path, refs: &[&str]) -> Result<String> {
+    let mut args: Vec<&str> = RAW_PATHS.to_vec();
+    args.extend(["diff", "--relative", "--unified=0", "-M"]);
+    args.extend(PATCH_ARGS);
+    args.extend(refs);
+    git(root, &args)
+}
+
+// git's C-style quoting undone - `\"`, `\\`, `\t`, `\n` and their kin, and `\ooo` octal bytes - for a path
+// it printed between double quotes. Anything else is left as it was.
+pub fn unquote(path: &str) -> String {
+    let Some(inner) = path.strip_prefix('"').and_then(|p| p.strip_suffix('"')) else {
+        return path.to_string();
+    };
+    let b = inner.as_bytes();
+    let mut out: Vec<u8> = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] != b'\\' || i + 1 == b.len() {
+            out.push(b[i]);
+            i += 1;
+            continue;
+        }
+        let simple = match b[i + 1] {
+            b'a' => Some(0x07),
+            b'b' => Some(0x08),
+            b't' => Some(b'\t'),
+            b'n' => Some(b'\n'),
+            b'v' => Some(0x0b),
+            b'f' => Some(0x0c),
+            b'r' => Some(b'\r'),
+            b'"' => Some(b'"'),
+            b'\\' => Some(b'\\'),
+            _ => None,
+        };
+        if let Some(v) = simple {
+            out.push(v);
+            i += 2;
+            continue;
+        }
+        let octal = b
+            .get(i + 1..i + 4)
+            .filter(|d| d.iter().all(|x| (b'0'..=b'7').contains(x)))
+            .map(|d| d.iter().fold(0u32, |n, x| n * 8 + u32::from(x - b'0')))
+            .and_then(|n| u8::try_from(n).ok());
+        match octal {
+            Some(v) => {
+                out.push(v);
+                i += 4;
+            }
+            None => {
+                out.push(b[i]);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+// The path a `---`/`+++` header names, as the repository spells it: `/dev/null` is none, a quoted one is
+// unquoted, the side's prefix comes off, and the tab git ends the line with when the name holds a space goes.
+// A dotfile's lines are no report's business.
+fn header_path(rest: &str, prefix: &str) -> Option<String> {
+    let rest = rest.strip_suffix('\t').unwrap_or(rest).trim_end_matches('\r');
+    if rest == "/dev/null" {
+        return None;
+    }
+    let p = unquote(rest);
+    let p = p.strip_prefix(prefix).map(str::to_string).unwrap_or(p);
+    (!is_dotfile(&p)).then_some(p)
+}
+
 // Parse a `--unified=0` diff into per-file changed line ranges on the NEW side. A pure deletion
 // (`+C,0`) removed the lines between C and C+1, so it becomes the empty range `(C+1, C)`: it touches
 // a span holding both of those lines - a body lines were cut from - and not the function that merely
@@ -78,15 +170,7 @@ pub fn parse_hunks(diff: &str) -> BTreeMap<String, Vec<(usize, usize)>> {
             in_header = false;
         }
         if let Some(rest) = line.strip_prefix("+++ ").filter(|_| in_header) {
-            let rest = rest.trim_end();
-            current = if rest == "/dev/null" {
-                None
-            } else {
-                let p = rest.trim_matches('"');
-                let p = p.strip_prefix("b/").unwrap_or(p);
-                // a dotfile's lines are no report's business
-                (!is_dotfile(p)).then(|| p.to_string())
-            };
+            current = header_path(rest, "b/");
         } else if line.starts_with("@@") {
             let Some(file) = &current else { continue };
             // `@@ -A[,B] +C[,D] @@ ...` - take the +C[,D] token
@@ -128,15 +212,7 @@ pub struct Removal {
 pub fn parse_removals(diff: &str) -> Vec<Removal> {
     let mut out: Vec<Removal> = Vec::new();
     let mut old: Option<String> = None;
-    let side = |rest: &str, prefix: &str| -> Option<String> {
-        let rest = rest.trim_end();
-        if rest == "/dev/null" {
-            return None;
-        }
-        let p = rest.trim_matches('"');
-        let p = p.strip_prefix(prefix).unwrap_or(p);
-        (!is_dotfile(p)).then(|| p.to_string())
-    };
+    let side = header_path;
     // as in `parse_hunks`: past a file's first `@@`, `--- x` is a removed `-- x`
     let mut in_header = false;
     for line in diff.lines() {
@@ -186,9 +262,7 @@ pub fn changed_line_times(
     if !worktree {
         diff_refs.push("HEAD");
     }
-    let mut hunk_args = vec!["diff", "--relative", "--unified=0", "-M"];
-    hunk_args.extend(&diff_refs);
-    let mut hunks = parse_hunks(&git(root, &hunk_args)?);
+    let mut hunks = parse_hunks(&hunk_diff(root, &diff_refs)?);
     let mut uncommitted = BTreeSet::new();
     if worktree {
         for path in untracked(root)? {
@@ -217,17 +291,19 @@ pub fn write_times(
     let range = format!("{base_sha}..HEAD");
     if let Ok(log) = git(
         root,
-        &["log", "--format=@%ct", "--name-only", "--relative", &range],
+        &["-c", "core.quotePath=false", "log", "--format=@%ct", "--name-only", "--relative", &range],
     ) {
         // newest commit first, so the first mention of a path is its latest
         let mut stamp = 0i64;
         for line in log.lines() {
             match line.strip_prefix('@') {
                 Some(t) => stamp = t.trim().parse().unwrap_or(0),
-                None if hunks.contains_key(line) => {
-                    out.entry(line.to_string()).or_insert(stamp);
+                None => {
+                    let path = unquote(line);
+                    if hunks.contains_key(&path) {
+                        out.entry(path).or_insert(stamp);
+                    }
                 }
-                None => {}
             }
         }
     }
@@ -327,6 +403,67 @@ diff --git a/q.sql b/q.sql
             parse_removals(diff),
             vec![Removal { old: "q.sql".into(), new: Some("q.sql".into()), ranges: vec![(3, 3, false), (9, 10, true)] }]
         );
+    }
+
+    // git quotes a name holding a quote, a tab or a byte it will not print raw, and ends the header with a
+    // tab when the name holds a space: the path comes back as the repository spells it
+    #[test]
+    fn quoted_and_spaced_header_paths_read_as_the_repository_spells_them() {
+        let diff = "diff --git \"a/src/caf\\303\\251.rs\" \"b/src/caf\\303\\251.rs\"\n\
+                    --- \"a/src/caf\\303\\251.rs\"\n\
+                    +++ \"b/src/caf\\303\\251.rs\"\n\
+                    @@ -2 +2 @@\n\
+                    diff --git a/my notes.rs b/my notes.rs\n\
+                    --- a/my notes.rs\t\n\
+                    +++ b/my notes.rs\t\n\
+                    @@ -5,0 +6 @@\n\
+                    diff --git \"a/say \\\"hi\\\".rs\" \"b/say \\\"hi\\\".rs\"\n\
+                    --- \"a/say \\\"hi\\\".rs\"\n\
+                    +++ \"b/say \\\"hi\\\".rs\"\n\
+                    @@ -1 +1 @@\n";
+        let h = parse_hunks(diff);
+        assert_eq!(h.keys().map(String::as_str).collect::<Vec<_>>(), ["my notes.rs", "say \"hi\".rs", "src/caf\u{e9}.rs"]);
+        assert_eq!(h["my notes.rs"], vec![(6, 6)]);
+        let old: Vec<String> = parse_removals(diff).into_iter().map(|r| r.old).collect();
+        assert_eq!(old, ["src/caf\u{e9}.rs", "say \"hi\".rs"]);
+        assert_eq!(unquote("plain/path.rs"), "plain/path.rs");
+        assert_eq!(unquote("\"tab\\there\""), "tab\there");
+    }
+
+    // The patch ccc reads is the one it asks for, whatever the repository's config would make of it: an
+    // external diff tool, colour, no prefixes or mnemonic ones, merged hunks - none of them reach the parsers
+    #[test]
+    fn a_hostile_diff_config_does_not_reach_the_parsers() {
+        let dir = std::env::temp_dir().join(format!("ccc-diff-config-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let run = |args: &[&str]| {
+            let out = std::process::Command::new("git").arg("-C").arg(&dir).args(args).output().unwrap();
+            assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+        };
+        run(&["init", "-q"]);
+        run(&["config", "user.email", "t@example.com"]);
+        run(&["config", "user.name", "t"]);
+        let body: String = (1..=20).map(|n| format!("line {n}\n")).collect();
+        fs::write(dir.join("a.rs"), &body).unwrap();
+        run(&["add", "."]);
+        run(&["commit", "-qm", "base"]);
+        // lines 3 and 7 change: two hunks, three unchanged lines apart
+        fs::write(dir.join("a.rs"), body.replace("line 3\n", "line three\n").replace("line 7\n", "line seven\n")).unwrap();
+        for (k, v) in [
+            ("diff.external", "echo"),
+            ("color.ui", "always"),
+            ("color.diff", "always"),
+            ("diff.noprefix", "true"),
+            ("diff.mnemonicPrefix", "true"),
+            ("diff.interHunkContext", "10"),
+        ] {
+            run(&["config", k, v]);
+        }
+        let patch = hunk_diff(&dir, &["HEAD"]).unwrap();
+        let _ = fs::remove_dir_all(&dir);
+        let h = parse_hunks(&patch);
+        assert_eq!(h.get("a.rs"), Some(&vec![(3, 3), (7, 7)]), "patch read as:\n{patch}");
     }
 
     #[test]

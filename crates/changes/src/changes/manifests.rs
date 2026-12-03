@@ -79,7 +79,7 @@ pub fn manifest_files(root: &Path) -> Vec<ManifestFile> {
 
 // package name from a manifest, parsed narrowly enough not to need a toml or
 // json dependency
-pub(super) fn manifest_identity(file: &str, text: &str) -> Option<String> {
+pub fn manifest_identity(file: &str, text: &str) -> Option<String> {
     match file {
         "go.mod" => text
             .lines()

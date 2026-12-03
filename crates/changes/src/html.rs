@@ -48,7 +48,7 @@ const TEMPLATE: &str = r####"<!DOCTYPE html>
     <p id="meta-line" class="text-sm text-slate-400 font-mono"></p>
   </header>
 
-  <section id="tiles" class="grid grid-cols-2 sm:grid-cols-4 gap-3"></section>
+  <section id="tiles" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3"></section>
 
   <section class="space-y-3">
     <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-400">Services to test</h2>
@@ -163,7 +163,10 @@ document.getElementById('tiles').innerHTML =
   tile('services to test', c.services_to_test ?? 0, 'text-indigo-300') +
   tile('changed files', c.changed_files ?? 0, 'text-slate-100') +
   tile('changed functions', c.changed_functions ?? 0, 'text-slate-100') +
-  tile('untested', c.untested ?? 0, (c.untested ?? 0) > 0 ? 'text-rose-400' : 'text-emerald-400');
+  tile('untested', c.untested ?? 0, (c.untested ?? 0) > 0 ? 'text-rose-400' : 'text-emerald-400') +
+  // reached, but by nothing known to be a test: test code naming none, or a call that may reach another definition
+  tile('no test named', c.unattributed ?? 0, (c.unattributed ?? 0) > 0 ? 'text-amber-400' : 'text-slate-500') +
+  tile('may be tested', c.uncertain ?? 0, (c.uncertain ?? 0) > 0 ? 'text-amber-400' : 'text-slate-500');
 
 // services to test + impact chains
 document.getElementById('services-to-test').innerHTML =
@@ -187,14 +190,35 @@ document.getElementById('edges').innerHTML = (R.edges || []).map(e => `
     ).join('')}</span>
   </div>`).join('') || '<p class="text-sm text-slate-500">no cross-service edges</p>';
 
+// How each changed function is covered, as the report labels it - never read off `tested` alone, which is
+// false too where only test code naming no test, or a call that may reach another definition, reaches it
+const COVERAGE = {
+  direct: '<span class="text-emerald-400">✓ tested</span>',
+  reachable: '<span class="text-emerald-400">✓ reached</span>',
+  unattributed: '<span class="text-amber-400" title="test code reaches it but names no test a runner selects">? no test named</span>',
+  uncertain: '<span class="text-amber-400" title="a test call may reach it, or another definition of the same name">? may be tested</span>',
+  untested: '<span class="text-rose-400">✗ untested</span>',
+  test: '<span class="text-slate-400">test</span>',
+};
+const coverageOf = f => COVERAGE[f.coverage] || (f.tested ? COVERAGE.direct : COVERAGE.untested);
+// what stands behind the label: the tests that call it or reach it, those that may, or the test code naming none
+const testsOf = f => {
+  const sites = k => (f[k] || []).map(s => s.test);
+  const names = f.coverage === 'reachable' ? sites('reached_by')
+    : f.coverage === 'uncertain' ? sites('maybe_tested_by')
+    : f.coverage === 'unattributed' ? (f.unattributed || []).map(u => u.helper ? `${u.helper} (${u.file}:${u.line})` : `${u.file}:${u.line}`)
+    : (f.tested_by || []);
+  return names.map(t => codechip(t)).join('') || '<span class="text-slate-600">-</span>';
+};
+
 // changed functions
 const fnRows = (R.changed_functions || []).map(f => `
   <tr class="border-t border-slate-800/70">
     <td class="px-3 py-1.5 font-mono text-slate-200">${esc(f.function)}</td>
     <td class="px-3 py-1.5 font-mono text-slate-400">${esc(f.file)}<span class="text-slate-600">:${(f.lines || [])[0]}-${(f.lines || [])[1]}</span></td>
     <td class="px-3 py-1.5">${(f.services || []).map(chip).join(' ')}</td>
-    <td class="px-3 py-1.5">${f.tested ? '<span class="text-emerald-400">✓ tested</span>' : '<span class="text-rose-400">✗ untested</span>'}</td>
-    <td class="px-3 py-1.5"><span class="flex flex-wrap gap-1">${(f.tested_by || []).map(t => codechip(t)).join('') || '<span class="text-slate-600">-</span>'}</span></td>
+    <td class="px-3 py-1.5">${coverageOf(f)}</td>
+    <td class="px-3 py-1.5"><span class="flex flex-wrap gap-1">${testsOf(f)}</span></td>
     <td class="px-3 py-1.5">${(f.called_from || []).map(chip).join(' ') || '<span class="text-slate-600">-</span>'}</td>
   </tr>`).join('');
 document.getElementById('changed-functions').innerHTML = fnRows
@@ -278,7 +302,7 @@ mod tests {
     #[test]
     fn embeds_report_and_title() {
         let report = json!({
-            "schema": "ccc-changes/2",
+            "schema": "ccc-changes/3",
             "services_to_test": ["api", "lib"],
             "counts": {"untested": 1},
         });
@@ -295,6 +319,16 @@ mod tests {
         assert!(html.contains("cdn.tailwindcss.com"));
         assert!(html.contains("htmx.org"));
         assert!(html.contains("/fragment/find"));
+    }
+
+    // A function only test code naming no test reaches, or only a call that may reach another definition,
+    // is not `tested` - and must not read as untested either: the page goes by the coverage label
+    #[test]
+    fn the_page_labels_coverage_by_the_report_s_label_not_tested_alone() {
+        for label in ["direct", "reachable", "unattributed", "uncertain", "untested", "test"] {
+            assert!(TEMPLATE.contains(&format!("  {label}: '<span")), "no rendering for `{label}`");
+        }
+        assert!(TEMPLATE.contains("${coverageOf(f)}") && !TEMPLATE.contains("${f.tested ? "));
     }
 
     // The page renders service names

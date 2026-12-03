@@ -329,7 +329,7 @@ pub(super) fn md_changes(v: &Value, page: Page) -> String {
     let c = v.get("counts").cloned().unwrap_or(json!({}));
     let short = |k: &str| jstr(v, k).chars().take(9).collect::<String>();
     let mut out = format!(
-        "# changes\nbase {} ({}..{}) - {} service(s)\n{} file(s), {} function(s) changed, {} untested\nservices to test: {}\n",
+        "# changes\nbase {} ({}..{}) - {} service(s)\n{} file(s), {} function(s) changed: {} untested, {} unattributed, {} uncertain\nservices to test: {}\n",
         jstr(v, "base"),
         short("base_sha"),
         short("head_sha"),
@@ -337,11 +337,19 @@ pub(super) fn md_changes(v: &Value, page: Page) -> String {
         jnum(&c, "changed_files"),
         jnum(&c, "changed_functions"),
         jarr(v, "untested").len(),
+        jnum(&c, "unattributed"),
+        jnum(&c, "uncertain"),
         {
             let s = svc_names(v, "services_to_test");
             if s.is_empty() { "(none)".into() } else { s }
         },
     );
+    let unresolved_calls = jnum(&c, "unresolved_test_calls");
+    if unresolved_calls > 0 {
+        out.push_str(&format!(
+            "{unresolved_calls} test call(s) name nothing the map holds with evidence - tests may reach more than this says\n"
+        ));
+    }
     out.push_str(&md_secrets(&jarr(&v["secrets"], "findings")));
 
     let funcs = jarr(v, "changed_functions");
@@ -354,18 +362,13 @@ pub(super) fn md_changes(v: &Value, page: Page) -> String {
                 [a, b] => format!("{a}-{b}"),
                 _ => jnum(f, "line").to_string(),
             };
-            let tested = jarr(f, "tested_by");
             format!(
                 "{}:{} {} [{}] {}\n",
                 jstr(f, "file"),
                 span,
                 jstr(f, "function"),
                 svc_names(f, "services"),
-                if tested.is_empty() {
-                    "UNTESTED".to_string()
-                } else {
-                    format!("tested_by: {}", jnames_capped(f, "tested_by", 5))
-                },
+                coverage_label(f),
             )
         })
         .collect();
@@ -445,12 +448,48 @@ pub(super) fn md_changes(v: &Value, page: Page) -> String {
     out
 }
 
+// How a changed function is covered, as its `coverage` label says - never read off an empty `tested_by`,
+// which a function reached through its callers, or one only test code naming no test reaches, also has
+fn coverage_label(f: &Value) -> String {
+    let tests = |k: &str| {
+        let names: Vec<String> = jarr(f, k).iter().take(5).map(|s| jstr(s, "test")).collect();
+        names.join(", ")
+    };
+    match jstr(f, "coverage").as_str() {
+        "direct" => format!("tested_by: {}", jnames_capped(f, "tested_by", 5)),
+        "reachable" => format!(
+            "reachable: {} call(s) below {} - by {}",
+            jnum(f, "distance"),
+            jnames_capped(f, "reached_via", 3),
+            tests("reached_by")
+        ),
+        "unattributed" => {
+            let places: Vec<String> = jarr(f, "unattributed")
+                .iter()
+                .take(3)
+                .map(|u| match u.get("helper").and_then(Value::as_str) {
+                    Some(h) => format!("{h} at {}:{}", jstr(u, "file"), jnum(u, "line")),
+                    None => format!("top level of {}:{}", jstr(u, "file"), jnum(u, "line")),
+                })
+                .collect();
+            format!("UNATTRIBUTED: test code naming no test reaches it - {}", places.join(", "))
+        }
+        "uncertain" => format!("UNCERTAIN: a call that may reach another definition, from {}", tests("maybe_tested_by")),
+        "test" => "test".to_string(),
+        _ => "UNTESTED".to_string(),
+    }
+}
+
 // A name filter selecting 80 tests runs to kilobytes; past the budget a command is described, with where
 // /insights.json serves it whole. Never truncated: a half-copied one silently selects the wrong tests.
 fn md_commands(cmds: &[Value], whole_at: &str) -> String {
     const MAX_COMMAND: usize = 1200;
     cmds.iter()
         .map(|x| {
+            // no runner selects these by name: the reason, never a guessed command
+            if x["command"].is_null() {
+                return format!("(no command for {} {} test(s): {})\n", jstr(x, "language"), jnum(x, "selects"), jstr(x, "reason"));
+            }
             let cmd = jstr(x, "command");
             if cmd.len() > MAX_COMMAND {
                 format!(
@@ -540,6 +579,15 @@ pub(super) fn md_triggers(v: &Value, targets: &Value, select: Option<&str>, page
             "the trigger set covers most of the suite - run everything, a long name filter is slower and more fragile\n",
         );
     }
+    if v.get("complete") == Some(&Value::Bool(false)) {
+        out.push_str(&format!(
+            "INCOMPLETE: the run list may miss tests - {} change(s) nothing traces, {} test(s) that may reach the change, \
+             {} place(s) of test code naming no test. Only the full suite is sure to cover it.\n",
+            jnum(&c, "unmapped"),
+            jnum(&c, "uncertain"),
+            jnum(&c, "unattributed"),
+        ));
+    }
 
     md_section(&mut out, "commands", &md_commands(&jarr(v, "commands"), "test_triggers.commands"));
 
@@ -557,7 +605,7 @@ pub(super) fn md_triggers(v: &Value, targets: &Value, select: Option<&str>, page
                     format!("{d} hop{}", if d > 1 { "s" } else { "" })
                 },
                 at(r),
-                jstr(r, "test"),
+                owned_test(r),
                 jstr(r, "reason")
             )
         })
@@ -566,6 +614,51 @@ pub(super) fn md_triggers(v: &Value, targets: &Value, select: Option<&str>, page
     if let Some((title, body)) = md_observed(v, select) {
         md_section(&mut out, &title, &body);
     }
+
+    // what is said rather than run: tests that only may reach the change, test code naming no test, and the
+    // changes nothing traces - each capped to the same window as the run list
+    let maybe = jarr(v, "uncertain");
+    let (window, note) = page.apply(&maybe);
+    let body: String = window
+        .iter()
+        .map(|m| format!("{} {} - {}\n", at(m), owned_test(m), jstr(m, "reason")))
+        .collect();
+    md_section(&mut out, &format!("uncertain {note}"), &body);
+    let places = jarr(v, "unattributed");
+    let (window, note) = page.apply(&places);
+    let body: String = window
+        .iter()
+        .map(|u| {
+            let what = match u.get("helper").and_then(Value::as_str) {
+                Some(h) => format!("helper {h}, which no test is seen calling,"),
+                None => "the file's top level".to_string(),
+            };
+            format!("{} {what} reaches {}\n", at(u), jnames_capped(u, "covers", 3))
+        })
+        .collect();
+    md_section(&mut out, &format!("unattributed {note}"), &body);
+    let unmapped = jarr(v, "unmapped");
+    let (window, note) = page.apply(&unmapped);
+    let body: String = window
+        .iter()
+        .map(|u| {
+            let lines = jarr(u, "lines");
+            let span = match &lines[..] {
+                [a, b] if a == b => format!(":{a}"),
+                [a, b] => format!(":{a}-{b}"),
+                _ => String::new(),
+            };
+            let what = match jstr(u, "kind").as_str() {
+                "definition" => format!("{} {}", jstr(u, "definition"), jstr(u, "name")),
+                "deleted_function" => format!("deleted function {}", jstr(u, "name")),
+                "module_code" if jbool(u, "removed") => "code outside any function, removed".to_string(),
+                "module_code" => "code outside any function or test".to_string(),
+                _ => format!("{} file the map does not read", jstr(u, "status")),
+            };
+            format!("{}{span} {what}\n", jstr(u, "file"))
+        })
+        .collect();
+    md_section(&mut out, &format!("unmapped {note}"), &body);
 
     // Each gap is a `target` id into `test_targets`; the recommendation lives
     // there and is looked up rather than restated.
@@ -594,6 +687,14 @@ pub(super) fn md_triggers(v: &Value, targets: &Value, select: Option<&str>, page
     md_section(&mut out, &format!("missing coverage {gap_note}"), &gaps);
     out.push_str(&format!("\n{}\n", jstr(v, "note")));
     out
+}
+
+// a test as its runner names it: `Class.test` for a method, the bare name otherwise
+fn owned_test(r: &Value) -> String {
+    match r.get("owner").and_then(Value::as_str) {
+        Some(owner) => format!("{owner}.{}", jstr(r, "test")),
+        None => jstr(r, "test"),
+    }
 }
 
 pub(super) fn md_targets(v: &Value, kind: Option<&str>, page: Page) -> String {

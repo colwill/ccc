@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::time::Instant;
 
+mod commands;
 mod complexity;
 mod flame;
 mod hot;
@@ -151,10 +152,10 @@ pub fn insights(
             let targets = test_targets(&g, &cov, &ctx, &must_keep);
             let (changes_section, triggers) = match (&change_set, &trig) {
                 (Ok(r), Some(t)) => {
-                    let mut triggers = test_triggers(r, t, &targets);
+                    let mut triggers = test_triggers(root, caches, r, t, &targets);
                     // only where records were looked for, so a project without them reads as it always has
                     if observed.configured() {
-                        triggers["observed"] = observed_triggers(r, caches, &observed);
+                        triggers["observed"] = observed_triggers(root, r, caches, &observed);
                     }
                     (serde_json::to_value(r).unwrap_or(Value::Null), triggers)
                 }

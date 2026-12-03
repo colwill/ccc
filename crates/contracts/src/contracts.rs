@@ -433,6 +433,7 @@ mod tests {
             modules: ex.modules,
             withdrawn: ex.withdrawn,
             constructs: ex.constructs,
+            labels: ex.labels,
         }
     }
 

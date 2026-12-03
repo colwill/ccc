@@ -169,6 +169,7 @@ fn fixture(lang: crate::languages::Language, rel: &str, src: &str) -> FileCache 
         modules: ex.modules,
         withdrawn: ex.withdrawn,
         constructs: ex.constructs,
+        labels: ex.labels,
     }
 }
 
@@ -307,10 +308,10 @@ fn closure_walks_reverse_edges_transitively() {
     assert_eq!(web.path, vec!["core", "api", "web"]);
 }
 
-// a call in test context whose enclosing scope is the file itself still
-// counts as a test reference, it just cannot name a test function
+// A call at a test file's top level runs when the runner collects the file, under no test it can select:
+// test code reaches the function, and the report says where, but nothing is known to test it.
 #[test]
-fn top_level_test_calls_mark_tested_without_naming() {
+fn a_top_level_test_call_is_unattributed_not_tested() {
     let base: &[(&str, &str)] = &[
         ("lib/pay.py", "def charge(cents):\n    return cents\n"),
         ("lib/test_smoke.py", "from lib.pay import charge\n\ncharge(1)\n"),
@@ -325,8 +326,18 @@ fn top_level_test_calls_mark_tested_without_naming() {
         .iter()
         .find(|f| f.function == "charge")
         .expect("charge changed");
-    assert!(charge.tested, "a top-level call in a test file is a reference");
-    assert!(charge.tested_by.is_empty(), "but there is no test fn to name");
+    assert_eq!(charge.coverage, Coverage::Unattributed);
+    assert!(!charge.tested, "no test a runner selects is seen reaching it");
+    assert!(charge.tested_by.is_empty(), "there is no test to name");
+    let at: Vec<(&str, usize, Option<&str>)> = charge
+        .unattributed
+        .iter()
+        .map(|u| (u.file.as_str(), u.line, u.helper.as_deref()))
+        .collect();
+    assert_eq!(at, vec![("lib/test_smoke.py", 3, None)]);
+    // not untested either: `--fail-untested` fails only where nothing reaches it
+    assert!(report.untested.is_empty());
+    assert_eq!((report.counts.unattributed, report.counts.untested), (1, 0));
 }
 
 #[test]
@@ -545,7 +556,8 @@ fn changes_language_pair_fixtures() {
             lang: "cpp",
             main_fn: "charge",
             helper: "fee",
-            test_fn: "charge_works",
+            // gtest selects it as `Charge.Works`; a plain function in a `_test.cpp` file is no test any runner runs
+            test_fn: "Charge.Works",
             base: &[
                 (
                     "api/api.cpp",
@@ -557,7 +569,7 @@ fn changes_language_pair_fixtures() {
                 ),
                 (
                     "lib/charge_test.cpp",
-                    "bool charge_works() { return billing::charge(1.0) >= 1.0; }\n",
+                    "TEST(Charge, Works) { EXPECT_GE(billing::charge(1.0), 1.0); }\n",
                 ),
             ],
             head: &[(

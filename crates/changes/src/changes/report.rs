@@ -9,8 +9,8 @@ use super::{
 };
 use crate::contracts::ContractIndex;
 use crate::conventions::is_test_code;
-use crate::coverage::{self, TestRef};
-use crate::graph::{build_graph_over, Graph, MAX_HOPS};
+use crate::coverage::{self, TestRef, MAX_TESTED_BY};
+use crate::graph::{build_graph_over, Graph, Uncertain, MAX_HOPS};
 use crate::model::FileCache;
 use crate::paths::path_str;
 use anyhow::Result;
@@ -29,6 +29,8 @@ fn tested_by_site(r: &TestRef) -> TestedBySite {
         language: r.site.language.to_string(),
         evidence: r.evidence.label().to_string(),
         calls: r.calls,
+        via: r.via.clone(),
+        owner: r.site.owner.clone(),
     }
 }
 
@@ -164,21 +166,32 @@ pub fn assemble(
             // sharing a name - in another module, or another language - are two
             // different things, and only one of them is the one that changed.
             let def = (fi, ki);
-            let covering = if is_test { Vec::new() } else { cov.tested_by(def) };
+            let mut covering = if is_test { Vec::new() } else { cov.tested_by(def) };
+            covering.truncate(MAX_TESTED_BY);
             let direct = !is_test && cov.is_covered(def);
             // A test reaches more than it calls: a helper only its tested caller calls runs under that test.
             // The walk goes up the same graph `insights` triggers tests from, so the two cannot disagree.
             let reaching = (!is_test && !direct).then(|| g.tests_reaching(cov, def, MAX_HOPS)).flatten();
+            // Nothing known to reach it: what may - a call that answers to it among other definitions - and
+            // test code that does but names no test. Said as it is, never promoted to coverage.
+            let uncertain = (!is_test && !direct && reaching.is_none())
+                .then(|| g.uncertain_reaching(cov, def, MAX_HOPS))
+                .unwrap_or_default();
             let (coverage, distance) = match (is_test, direct, &reaching) {
                 (true, _, _) => (Coverage::Test, None),
                 (_, true, _) => (Coverage::Direct, Some(0)),
                 (_, _, Some(r)) => (Coverage::Reachable, Some(r.hops)),
+                _ if !uncertain.unattributed.is_empty() => (Coverage::Unattributed, None),
+                _ if !uncertain.maybe.is_empty() => (Coverage::Uncertain, None),
                 _ => (Coverage::Untested, None),
             };
-            let tested = coverage != Coverage::Untested;
+            let tested = matches!(coverage, Coverage::Direct | Coverage::Reachable | Coverage::Test);
             let tested_by: Vec<String> =
                 covering.iter().map(|r| r.site.name.clone()).collect();
             let tested_by_sites: Vec<TestedBySite> = covering.iter().map(tested_by_site).collect();
+            let Uncertain { maybe, mut unattributed } = uncertain;
+            unattributed.truncate(MAX_TESTED_BY);
+            let maybe_tested_by: Vec<TestedBySite> = maybe.iter().take(MAX_TESTED_BY).map(tested_by_site).collect();
             let reached_via: Vec<String> = reaching
                 .iter()
                 .flat_map(|r| r.via.iter().map(|&i| g.name(i).to_string()))
@@ -187,7 +200,7 @@ pub fn assemble(
                 .take(MAX_VIA)
                 .collect();
             let reached_by: Vec<TestedBySite> =
-                reaching.iter().flat_map(|r| r.tests.iter().map(tested_by_site)).collect();
+                reaching.iter().flat_map(|r| r.tests.iter().take(MAX_TESTED_BY).map(tested_by_site)).collect();
             let called_from: Vec<String> = symbol_callers
                 .get(&f.name)
                 .map(|callers| {
@@ -210,6 +223,7 @@ pub fn assemble(
                 })
                 .unwrap_or_default();
             changed_functions.push(ChangedFunction {
+                def,
                 services: services.clone(),
                 file: rel.clone(),
                 function: f.name.clone(),
@@ -222,6 +236,8 @@ pub fn assemble(
                 reached_by,
                 tested_by,
                 tested_by_sites,
+                maybe_tested_by,
+                unattributed,
                 called_from,
             });
         }
@@ -244,12 +260,15 @@ pub fn assemble(
         changed_files: changed_files.len(),
         changed_functions: changed_functions.len(),
         reachable: changed_functions.iter().filter(|f| f.coverage == Coverage::Reachable).count(),
+        unattributed: changed_functions.iter().filter(|f| f.coverage == Coverage::Unattributed).count(),
+        uncertain: changed_functions.iter().filter(|f| f.coverage == Coverage::Uncertain).count(),
         untested: untested.len(),
         deleted_functions: beyond.deleted_functions.len(),
         changed_definitions: beyond.changed_definitions.len(),
         module_code: beyond.module_code.len(),
         unresolved_calls: unresolved_calls.len(),
         external_test_calls: cov.external_calls(),
+        unresolved_test_calls: cov.unresolved_calls(),
         prompted_functions: changed_functions
             .iter()
             .filter(|f| !f.prompted_by.is_empty())

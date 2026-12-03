@@ -28,17 +28,29 @@ import {
   type TestRun,
   type TestTarget,
   type TriggerAdd,
+  type TriggerMaybe,
+  type TriggerUnmapped,
+  type UnattributedSite,
   type TriggersSection,
   type Unavailable,
   VIA_RANK,
   type Via,
 } from './types';
 
-export type HintKind = 'untested' | 'outbound' | 'inbound' | 'tested' | 'cycle' | 'hot' | 'test-code';
+export type HintKind =
+  | 'untested'
+  | 'uncertain'
+  | 'outbound'
+  | 'inbound'
+  | 'tested'
+  | 'cycle'
+  | 'hot'
+  | 'test-code';
 
 // one decoration per line - two would fight over the same badge slot and gutter
 const PRECEDENCE: HintKind[] = [
   'untested',
+  'uncertain',
   'outbound',
   'inbound',
   'tested',
@@ -73,7 +85,9 @@ export interface TestLink {
   calls?: number;
 }
 
-export type CoverageStatus = 'tested' | 'untested' | 'test-code';
+// `uncertain`: something reaches it without a test known to - a call that may reach another definition,
+// or test code naming no test. Neither tested nor untested, and shown as neither.
+export type CoverageStatus = 'tested' | 'untested' | 'uncertain' | 'test-code';
 
 export interface Coverage {
   fn: string;
@@ -83,6 +97,9 @@ export interface Coverage {
   tests: TestLink[];
   // true when tested_by hit its 25-entry cap
   testsCapped: boolean;
+  // `uncertain` only: the tests whose call may reach it, and the test code that reaches it naming no test
+  maybeTests?: TestLink[];
+  unattributed?: string[];
   // the ranked recommendation, when untested and ranked
   target?: TestTarget;
   // whether test_triggers.add listed it as a gap that test_targets ranked
@@ -197,12 +214,25 @@ export interface HintIndex {
   files: Map<string, FileHints>;
   // rel path -> function name -> coverage, for the enclosing-function join
   coverageByFile: Map<string, Map<string, Coverage>>;
-  counts: { changed: number; tested: number; untested: number; outbound: number; inbound: number; hot: number };
+  counts: {
+    changed: number;
+    tested: number;
+    untested: number;
+    uncertain: number;
+    outbound: number;
+    inbound: number;
+    hot: number;
+  };
   commands: TestCommand[];
   // the tests these changes make necessary, straight from the analyser
   triggerRun: TestRun[];
   // changed functions no test covers
   triggerGaps: TriggerAdd[];
+  // what the analyser says rather than runs: tests that may reach the change, and changes it does not trace
+  triggerUncertain: TriggerMaybe[];
+  triggerUnmapped: TriggerUnmapped[];
+  // false when the run list may miss tests: an untraced change, a test that may reach it, test code naming none
+  triggerComplete: boolean;
   targetsById: Map<string, TestTarget>;
   triggerCounts: { run: number; gaps: number };
   // every measured function, ranked by complexity - the Complexity view's whole input
@@ -245,10 +275,13 @@ export function buildHintIndex(payload: InsightsPayload, ctx: BuildContext): Hin
     triggers: triggers ? { available: true } : unavailableOf(payload.test_triggers),
     files: new Map(),
     coverageByFile: new Map(),
-    counts: { changed: 0, tested: 0, untested: 0, outbound: 0, inbound: 0, hot: 0 },
+    counts: { changed: 0, tested: 0, untested: 0, uncertain: 0, outbound: 0, inbound: 0, hot: 0 },
     commands: arr<TestCommand>(triggers?.commands),
     triggerRun: arr<TestRun>(triggers?.run),
     triggerGaps: arr<TriggerAdd>(triggers?.add),
+    triggerUncertain: arr<TriggerMaybe>(triggers?.uncertain),
+    triggerUnmapped: arr<TriggerUnmapped>(triggers?.unmapped),
+    triggerComplete: triggers?.complete !== false,
     targetsById: new Map(targets.map((t) => [str(t.id), t])),
     triggerCounts: {
       run: arr<TestRun>(triggers?.run).length,
@@ -280,9 +313,11 @@ export function buildHintIndex(payload: InsightsPayload, ctx: BuildContext): Hin
       index.counts.changed += 1;
 
       const status = classify(cf, selfTests);
+      // no test known to cover it, either way - shown with the untested hints
+      const unknown = status === 'untested' || status === 'uncertain';
       if (status === 'test-code' && !cfg.hints.includeTestFiles) continue;
-      if (status === 'untested' && !cfg.hints.untested) continue;
-      if (status !== 'untested' && !cfg.hints.testTriggers) continue;
+      if (unknown && !cfg.hints.untested) continue;
+      if (!unknown && !cfg.hints.testTriggers) continue;
 
       const id = targetId(cf.file, cf.function);
       const coverage: Coverage = {
@@ -300,6 +335,12 @@ export function buildHintIndex(payload: InsightsPayload, ctx: BuildContext): Hin
         coverage.addResolved = add ? bool(add.resolved) : undefined;
         coverage.target = targetsById.get(id);
         index.counts.untested += 1;
+      } else if (status === 'uncertain') {
+        coverage.maybeTests = maybeLinks(cf);
+        coverage.unattributed = arr<UnattributedSite>(cf.unattributed).map((u) =>
+          u.helper ? `${u.helper} at ${u.file}:${u.line}` : `top level of ${u.file}:${u.line}`,
+        );
+        index.counts.uncertain += 1;
       } else if (status === 'tested') {
         index.counts.tested += 1;
       }
@@ -543,12 +584,29 @@ function classify(cf: ChangedFunction, selfTests: Set<string>): CoverageStatus {
       return 'test-code';
     case 'untested':
       return 'untested';
+    case 'unattributed':
+    case 'uncertain':
+      return 'uncertain';
     case 'direct':
     case 'reachable':
       return 'tested';
   }
   if (!cf.tested) return 'untested';
   return cf.tested_by.length > 0 ? 'tested' : 'test-code';
+}
+
+// the tests whose call may reach an `uncertain` function - each one a maybe, never a cover
+function maybeLinks(cf: ChangedFunction): TestLink[] {
+  return arr<TestedBySite>(cf.maybe_tested_by).map(
+    (site): TestLink => ({
+      name: str(site.test),
+      file: str(site.file) || undefined,
+      line: num(site.line) || undefined,
+      language: str(site.language) || undefined,
+      confidence: 'ambiguous',
+      evidence: str(site.evidence) || undefined,
+    }),
+  );
 }
 
 // join changed function -> covering tests - `tested_by_sites` is exact, bare names collide
@@ -707,6 +765,8 @@ function badgeFor(hint: LineHint, maxLength: number, mode: ServiceMode): string 
       segments.push(`${cov.fromTargetsOnly ? '◇' : '✗'} ${missingTestPhrase(cov.target?.kind)}`);
     else if (cov.status === 'tested')
       segments.push(`✓ ${cov.tests.length} ${cov.tests.length === 1 ? 'test' : 'tests'}`);
+    else if (cov.status === 'uncertain')
+      segments.push(`? ${(cov.maybeTests ?? []).length > 0 ? 'may be tested' : 'test code, no test'}`);
     else segments.push('⌾ test');
   }
   if (hint.outbound.length > 0) {
@@ -889,11 +949,15 @@ function normaliseChangedFunction(raw: ChangedFunction): ChangedFunction | undef
     reached_by: normaliseSites(raw.reached_by),
     tested_by: arr<string>(raw.tested_by).map((s) => str(s)),
     tested_by_sites: normaliseSites(raw.tested_by_sites),
+    maybe_tested_by: normaliseSites(raw.maybe_tested_by),
+    unattributed: arr<UnattributedSite>(raw.unattributed)
+      .map((u) => ({ file: str(u.file), line: num(u.line), language: str(u.language), helper: str(u.helper) || undefined }))
+      .filter((u) => u.file.length > 0),
     called_from: arr<string>(raw.called_from).map((s) => str(s)),
   };
 }
 
-const COVERAGE_LABELS = ['direct', 'reachable', 'untested', 'test'] as const;
+const COVERAGE_LABELS = ['direct', 'reachable', 'unattributed', 'uncertain', 'untested', 'test'] as const;
 
 function normaliseSites(raw: TestedBySite[] | undefined): TestedBySite[] {
   return arr<TestedBySite>(raw)
@@ -904,6 +968,8 @@ function normaliseSites(raw: TestedBySite[] | undefined): TestedBySite[] {
       language: str(s.language),
       evidence: str(s.evidence),
       calls: num(s.calls, -1) >= 0 ? num(s.calls) : undefined,
+      via: str(s.via) || undefined,
+      owner: str(s.owner) || undefined,
     }))
     .filter((s) => s.test.length > 0 && s.file.length > 0);
 }

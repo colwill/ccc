@@ -140,8 +140,10 @@ struct FuncIn {
 pub struct Fixture {
     pub name: String,
     pub file: Option<String>,
-    // where the map defines it - 0 when the map does not hold the fixture
+    // where the map defines it - 0 when the map does not hold the fixture, or holds more than one of its name
     pub line: usize,
+    // the type the map's definition of it is a method of - a test class a runner wants in its id
+    pub owner: Option<String>,
     pub language: Option<String>,
     pub kind: Kind,
     // the longest any record gave it
@@ -164,6 +166,7 @@ impl Fixture {
             file: self.file.clone().unwrap_or_default(),
             line: self.line,
             language: Language::ALL.iter().map(|l| l.as_str()).find(|l| *l == language).unwrap_or("other"),
+            owner: self.owner.clone(),
         }
     }
 }
@@ -426,16 +429,19 @@ fn tie(root: &Path, caches: &[FileCache], records: &[Record], out: &mut Observed
         let fx = &r.fixture;
         let key = (fx.language.as_deref(), fx.file.as_deref(), fx.name.as_str());
         let at = *keys.entry(key).or_insert_with(|| {
-            let line = fx
-                .file
-                .as_deref()
-                .and_then(|f| by_path.get(f))
-                .and_then(|&i| caches[i].funcs.iter().find(|f| f.name == fx.name))
-                .map_or(0, |f| f.line);
+            // the map's definition of the fixture - only when exactly one answers to its name
+            let def = fx.file.as_deref().and_then(|f| by_path.get(f)).and_then(|&i| {
+                let mut named = caches[i].funcs.iter().filter(|f| f.name == fx.name);
+                match (named.next(), named.next()) {
+                    (Some(one), None) => Some(one),
+                    _ => None,
+                }
+            });
             out.fixtures.push(Fixture {
                 name: fx.name.clone(),
                 file: fx.file.clone(),
-                line,
+                line: def.map_or(0, |f| f.line),
+                owner: def.and_then(|f| f.owner.clone()),
                 language: fx.language.clone(),
                 kind: fx.kind,
                 duration_ms: None,
@@ -493,21 +499,36 @@ fn tie(root: &Path, caches: &[FileCache], records: &[Record], out: &mut Observed
     }
 }
 
-// the definitions in one file a record's function names - by name, then owner, then nearest line
+// The definition in one file a record's function names: by name, then by owner, and - where several are left -
+// by the line the record gives, only while the file still numbers its lines as the record did and only to the
+// definition whose body holds that line. What stays ambiguous ties to nothing and is counted unmatched: a
+// record is never credited to a definition it may not have run.
 fn function(funcs: &[Func], want: &FuncIn, lines_hold: bool) -> Vec<usize> {
     let (hinted, bare) = split_name(&want.name);
     let owner = want.owner.as_deref().map(bare_owner).or(hinted);
     let named: Vec<usize> = (0..funcs.len()).filter(|&k| funcs[k].name == bare).collect();
     let owns = |k: &usize| funcs[*k].owner.as_deref().map(bare_owner) == owner;
-    let owned: Vec<usize> = if owner.is_some() && named.iter().any(owns) {
-        named.into_iter().filter(owns).collect()
-    } else {
-        named
+    let owned: Vec<usize> = match owner {
+        Some(_) if named.iter().any(owns) => named.into_iter().filter(owns).collect(),
+        // no type here by the name the record qualifies with: a module or package path (`billing.charge`),
+        // which leaves the free functions - never another type's method
+        Some(_) => named.into_iter().filter(|&k| funcs[k].owner.is_none()).collect(),
+        None => named,
     };
-    match (owned.len(), want.line) {
-        (0, Some(line)) if lines_hold => innermost(funcs, line).into_iter().collect(),
-        (n, Some(line)) if n > 1 => owned.into_iter().min_by_key(|&k| funcs[k].start_line.abs_diff(line)).into_iter().collect(),
-        _ => owned,
+    let holds = |k: &usize, line: usize| funcs[*k].start_line <= line && line <= funcs[*k].end_line;
+    match (&owned[..], want.line) {
+        ([one], _) => vec![*one],
+        // a name the map does not define - a closure, a name the probe spells its own way: the definition
+        // holding the line it ran at
+        ([], Some(line)) if lines_hold => innermost(funcs, line).into_iter().collect(),
+        (many, Some(line)) if lines_hold => many
+            .iter()
+            .copied()
+            .filter(|k| holds(k, line))
+            .min_by_key(|&k| funcs[k].end_line.saturating_sub(funcs[k].start_line))
+            .into_iter()
+            .collect(),
+        _ => Vec::new(),
     }
 }
 
@@ -560,8 +581,12 @@ fn changed_since(root: &Path, commit: &str) -> Option<BTreeSet<String>> {
     if !(7..=64).contains(&commit.len()) || !commit.bytes().all(|b| b.is_ascii_hexdigit()) {
         return None;
     }
-    let out = Command::new("git").args(["diff", "--name-only", "--no-renames", commit, "--"]).current_dir(root).output().ok()?;
-    out.status.success().then(|| String::from_utf8_lossy(&out.stdout).lines().map(str::to_string).collect())
+    let out = Command::new("git")
+        .args(["-c", "core.quotePath=false", "diff", "--name-only", "--no-renames", "--no-ext-diff", commit, "--"])
+        .current_dir(root)
+        .output()
+        .ok()?;
+    out.status.success().then(|| String::from_utf8_lossy(&out.stdout).lines().map(ccc_core::diff::unquote).collect())
 }
 
 #[cfg(test)]

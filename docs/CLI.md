@@ -70,7 +70,7 @@ Every command reuses parses from earlier runs. Each file's parse is stored under
 
 ## Plugins
 
-Everything a pipeline needs is in the `ccc` binary. What you use beside an agent comes as plugins:
+Everything a pipeline needs is in the `ccc` binary. Additional functionality outside of the core implementation are delivered as plugins:
 
 | Plugin | Adds | Needs |
 |---|---|---|
@@ -207,7 +207,7 @@ ccc changes [PATH] [OPTIONS]
 | `--service NAME=GLOB` | none | Define or extend a service inline, on top of `.ccc/map.json`. Repeatable. |
 | `--worktree` | off | Include uncommitted edits and untracked files. CI wants the committed view; a local run usually wants this. |
 | `--format json\|text` | `json` | Output format. |
-| `--fail-untested` | off | Exit non-zero when a changed function is `untested`: no test calls it, or calls anything that calls it within 8 calls. |
+| `--fail-untested` | off | Exit non-zero when a changed function is `untested`: no test calls it, or calls anything that calls it within 8 calls. An `unattributed` or `uncertain` function doesn't fail it: something reaches it. |
 | `--fail-introduced` | off | Exit non-zero when the branch introduces a dependency advisory the base didn't have, or the delta couldn't be checked. |
 | `--prompts` | off | Name the agent request behind each change (see [`ccc prompts`](#ccc-prompts)). |
 | `--telemetry` | off | Print only what the branch did to the OpenTelemetry metrics the code defines. |
@@ -219,12 +219,16 @@ Each changed function carries a `coverage` label, worked out on the same call gr
 
 | `coverage` | Meaning | Also set |
 |---|---|---|
-| `direct` | A test calls it. | `distance: 0`, `tested_by`, `tested_by_sites` |
+| `direct` | A test calls it, itself or through test helpers, or a recorded run saw a fixture run it. | `distance: 0`, `tested_by`, `tested_by_sites` |
 | `reachable` | No test calls it, but a test calls a function that calls it, at most 8 calls up. | `distance` (calls between it and the function a test calls), `reached_via` (those functions), `reached_by` (those tests) |
-| `untested` | Nothing within 8 calls up is called by a test. | |
+| `unattributed` | Only test code that names no test reaches it: a test file's top level, or a helper no test is seen calling (a fixture its framework injects by name, a suite's method only its runner calls). | `unattributed`: each place, with its `file`, `line` and the `helper` when it is one |
+| `uncertain` | The only tests that may reach it make a call that answers to it and to another definition (overloads, `#[cfg]` variants, two methods the receiver can't tell apart), and nothing says which one runs. | `maybe_tested_by` (those tests) |
+| `untested` | Nothing within 8 calls up is called by a test, or by test code. | |
 | `test` | It is test code. | |
 
-`tested` is true for every label but `untested`, and the `untested` list (and `counts.untested`) holds only `untested` functions. `counts.reachable` counts the `reachable` ones. `tested_by` still lists only tests that call the function directly. For a command that runs the tests a change reaches, use [`ccc insights`](#ccc-insights).
+`tested` is true for `direct`, `reachable` and `test`. `unattributed` and `uncertain` are neither tested nor untested: something reaches the function, but nothing shows that a test does. ccc reports them as they are rather than guess, and it never ties a call to a definition by its name alone. The `untested` list (and `counts.untested`) holds only `untested` functions; `counts.reachable`, `counts.unattributed` and `counts.uncertain` count the others.
+
+`tested_by` lists the tests that call the function, themselves or through a test helper (a `tested_by_sites` row names the helper as `via`), up to 25 for reading. `counts.unresolved_test_calls` counts calls in test code that name nothing the map holds with evidence: tests may reach more than the report says. For a command that runs the tests a change reaches, use [`ccc insights`](#ccc-insights).
 
 A function's decorators and attributes (`@cache`, `#[test]`, `[Fact]`) are part of it, so adding or removing one changes the function it sits on. Its `lines` still start at the definition itself.
 
@@ -238,11 +242,19 @@ The report also lists what the diff did outside the bodies of the functions stil
 
 `counts.deleted_functions`, `counts.changed_definitions` and `counts.module_code` count each list.
 
-The report's schema is `ccc-changes/2`. Version 1 had no `coverage` label, its `untested` included functions that tests reach through their callers, and it had none of the three lists above.
+The report's schema is `ccc-changes/3`. Version 2 counted any call from test code as a test's: a call at a test file's top level, or from a helper, read as tested. Where nothing else tied a call to a definition, it fell back to the name alone, and a call that several definitions answer to was tied to one of them. Version 1 had no `coverage` label, its `untested` included functions that tests reach through their callers, and it had none of the three lists above.
 
 Dotfiles and anything under a dot-directory (`.env`, `.github/`, `.ccc/`, `web/.eslintrc.js`) are never part of a change. They don't appear in the changed files, the dependency delta, the telemetry changes or `--prompts`. The one exception is secrets: the scan for newly added secrets, like the pre-push hook, still reads dotfiles, because `.env` is exactly where a credential gets added.
 
 Test code is never checked for tests. That covers test files by their language's convention (`*_test.go`, `test_*.py`, `conftest.py`, `tests.rs`, `*.spec.ts`, `ChargeTest.java`, a `tests/`, `e2e/` or `Billing.Tests/` directory), a Rust `mod tests`, and functions named the way a runner collects them (`TestCharge`, `test_charge`). A changed test is labelled `test`, reads as `tested` with an empty `tested_by`, and never appears in `untested`.
+
+Only a test a runner selects counts as one:
+
+- a function its language marks: `#[test]`, `[Fact]`, a gtest `TEST`, a zig `test` block
+- one its runner collects by convention: Go's `TestX`, `FuzzX`, `ExampleX` and `BenchmarkX` in a `_test.go` file (not `TestMain`), pytest's `test*` functions and methods in `test*.py` and `*_test.py`, a C `test_x` in test code
+- a callback registered by title: `it("charges", ...)`, a catch2 `TEST_CASE`, named at the line that registers it
+
+Every other function in test code is a helper. What a helper reaches is credited to the tests that call it.
 
 ## ccc insights
 
@@ -256,7 +268,28 @@ Runs the whole analysis once and prints it as JSON. The output covers:
 
 It is the same data `ccc run` serves at `/insights.json`.
 
-A changed test triggers no other test and is never a gap: it is what runs, not something a test covers. With observed coverage, a changed fixture is rerun itself and pulls in no others.
+A changed test reruns itself, triggers no other test and is never a gap: it is what runs, not something a test covers. A changed helper reruns the tests that call it, and an edit inside a test registered by title (`it("charges", ...)`) reruns that test. With observed coverage, a changed fixture is rerun itself and pulls in no others.
+
+`test_triggers.run` holds only the tests evidence ties to the change: a call the test makes, itself or through helpers, resolves to a changed function or a caller of one, or a recorded run saw it run one. Each row has its `distance`, what it `covers`, its strongest `evidence` and a `reason`. `changed` and `helpers` say when the test itself, or a helper it calls, changed. What the evidence can't settle is listed, not run:
+
+| Field | What it lists |
+|---|---|
+| `uncertain` | Tests whose call may reach the change, or another definition answering to the same name. |
+| `unattributed` | Test code that reaches the change but names no test: a test file's top level, a helper no test is seen calling. |
+| `unmapped` | Changes the call graph doesn't follow: changed types and constants, code outside any function or test, deleted functions, and changed files the map doesn't read. |
+
+`complete` is `true` only when all three are empty. Then running `run` covers every change ccc can see; otherwise only the full suite is sure to.
+
+`test_triggers.commands` holds one command per project, each runnable from the root as it is:
+
+- pytest node ids (`tests/test_api.py::TestRefund::test_full`), run in the directory holding the project's pytest configuration
+- `go test` per package, in its module (`go -C`), with benchmarks under `-bench`
+- `cargo test` on the crate
+- the package's own runner on its test files: the one its `test` script names, else the one it installs (jest, vitest, mocha, playwright, `node --test`, `bun test`)
+- `dotnet test` on the project, by fully qualified name
+- `ctest` by registered name, and `zig test` and `odin test`
+
+Every argument is shell-quoted and every name escaped for its runner. Where no runner selects a test by name, `command` is `null` and `reason` says why. That covers C, and a package that names several runners.
 
 ```sh
 ccc insights [PATH] [--base REF]

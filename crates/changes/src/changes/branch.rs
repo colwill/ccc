@@ -72,9 +72,8 @@ pub fn prepare(root: &Path, opts: &ChangesOptions) -> Result<Prepared> {
     let mut name_status_args = vec!["diff", "--relative", "--name-status", "-z", "-M"];
     name_status_args.extend(&diff_refs);
     let statuses = parse_name_status(&git_bytes(root, &name_status_args)?);
-    let mut hunk_args = vec!["diff", "--relative", "--unified=0", "-M"];
-    hunk_args.extend(&diff_refs);
-    let hunk_diff = git(root, &hunk_args)?;
+    // the patch as ccc asks for it, whatever the repository's diff config says - see `diff::PATCH_ARGS`
+    let hunk_diff = crate::diff::hunk_diff(root, &diff_refs)?;
     let mut hunks = parse_hunks(&hunk_diff);
     // the same diff read from the base side: what each file lost, to be read against what it held
     let removals = parse_removals(&hunk_diff);
