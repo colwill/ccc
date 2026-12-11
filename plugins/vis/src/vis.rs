@@ -161,7 +161,7 @@ impl Model {
         generated: &str,
         contracts: &ContractIndex,
     ) -> Model {
-        let g = insights::build_graph(caches, contracts);
+        let g = insights::build_graph_at(root, caches, contracts);
         let ctx = insights::service_ctx(&g, root);
         let n = g.nodes.len();
 

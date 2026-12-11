@@ -6,12 +6,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 
-// Commands that run exactly the tests a trigger list names - for a CI job to paste rather than re-derive.
+// Commands that run exactly the tests a list names - `ccc insights`' trigger list, or the optimal set `ccc changes`
+// picks - for a CI job to paste rather than re-derive.
 // Each is scoped to the project its tests belong to (the nearest go.mod, Cargo.toml, package.json, .csproj
 // or pytest configuration above them), quotes every argument for a POSIX shell, and escapes every name for
 // the pattern language its runner reads. Where nothing selects a test by name the command is null and says
 // why: a command that quietly selects nothing reads as a pass.
-pub(super) fn commands(root: &Path, caches: &[FileCache], tests: &[&TestSite]) -> Vec<Value> {
+pub fn commands(root: &Path, caches: &[FileCache], tests: &[&TestSite]) -> Vec<Value> {
     let files: BTreeMap<String, &FileCache> = caches.iter().map(|c| (path_str(&c.rel_path), c)).collect();
     // A command runs from the project its tests' files are in, so a test whose file the map does not hold - a
     // recorded fixture of another repository's, one recorded without its file - is run where it lives.
@@ -261,7 +262,7 @@ fn rust_crate(root: &Path, file: &str) -> Option<(String, String)> {
     let mut name = None;
     let dir = nearest(root, file, |d| {
         let text = fs::read_to_string(d.join("Cargo.toml")).ok();
-        name = text.and_then(|t| crate::changes::manifest_identity("Cargo.toml", &t));
+        name = text.and_then(|t| crate::manifest::manifest_identity("Cargo.toml", &t));
         name.is_some()
     })?;
     Some((dir, name?))

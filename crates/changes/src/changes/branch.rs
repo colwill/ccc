@@ -3,6 +3,7 @@ use super::ChangesOptions;
 use crate::config::ChangesConfig;
 use super::definitions::{read_base, BaseFile};
 use crate::diff::{parse_hunks, parse_name_status, parse_removals, write_times};
+use crate::exclude::Exclude;
 use crate::git::{git, git_bytes, resolve_base};
 use anyhow::{bail, Result};
 use globset::GlobSet;
@@ -104,6 +105,17 @@ pub fn prepare(root: &Path, opts: &ChangesOptions) -> Result<Prepared> {
     } else {
         BTreeSet::new()
     };
+    // What `.ccc/map.json` excludes is no change this report counts, tracked by git or not. The dependency
+    // check still reads every path the branch touched: a lockfile is one wherever it sits.
+    let touched = statuses.clone();
+    let exclude = Exclude::new(&config.exclude)?;
+    let mut removals = removals;
+    if !exclude.is_empty() {
+        statuses.retain(|(_, p)| !exclude.excludes(p));
+        hunks.retain(|p, _| !exclude.excludes(p));
+        removals.retain(|r| !exclude.excludes(r.new.as_deref().unwrap_or(&r.old)));
+    }
+    let uncommitted: BTreeSet<String> = uncommitted.into_iter().filter(|p| !exclude.excludes(p)).collect();
 
     // These five share nothing and each waits on git or the disk, so they run
     // side by side: the slowest sets the pace rather than their sum.
@@ -119,7 +131,7 @@ pub fn prepare(root: &Path, opts: &ChangesOptions) -> Result<Prepared> {
                         base_sha: &base_sha,
                         head_sha: &head_sha,
                         worktree: opts.worktree,
-                        touched: &statuses,
+                        touched: &touched,
                         offline: false,
                     },
                 )
@@ -143,11 +155,11 @@ pub fn prepare(root: &Path, opts: &ChangesOptions) -> Result<Prepared> {
             let (mut turns, _) = crate::prompts::collect(root, &crate::prompts::PromptsOptions::default());
             let times = write_times(root, &base_sha, &hunks, &uncommitted);
             let attribution = crate::prompts::attribute(root, &turns, &hunks, &times);
-            // A report names no dotfile, so neither does the list of what each
+            // A report names no dotfile and nothing map.json excludes, so neither does the list of what each
             // request wrote. References go by turn id, and a turn left with no
             // edits still stands: a question that changed nothing is an answer.
             for turn in &mut turns {
-                turn.edits.retain(|e| !crate::paths::is_dotfile(&e.path));
+                turn.edits.retain(|e| !crate::paths::is_dotfile(&e.path) && !exclude.excludes(&e.path));
             }
             (turns, attribution)
         } else {

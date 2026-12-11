@@ -1,9 +1,9 @@
 use crate::conventions::{is_runnable_test, is_test_code, is_test_fn_name, is_test_path};
 use crate::paths::{module_segments, names_project, path_str};
 use crate::contracts::ContractIndex;
-use crate::extract::{normalize_type, returned_by_callee, TOP_LEVEL};
+use crate::extract::TOP_LEVEL;
 use crate::languages::Language;
-use crate::model::{FileCache, Func};
+use crate::model::{FileCache, Func, Import};
 use crate::par;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -116,21 +116,24 @@ type Reached = Option<Match>;
 // The definitions a call answers to. Empty: it stays inside the project but nothing answers with evidence.
 // `ambiguous`: several answer and nothing says which one runs - an overload set, two same-named methods the
 // receiver cannot tell apart - so each is one the call *may* reach, and none is one it does.
+// `may`: what the call reaches instead where the value turns out to be of a type that defines the method again -
+// an implementation of a trait it is called through, an override - each a definition it may reach.
 struct Match {
     defs: Vec<DefId>,
     evidence: Evidence,
     ambiguous: bool,
+    may: Vec<DefId>,
 }
 
 impl Match {
     // one definition is what the call reaches; several are what it may
     fn of(defs: Vec<DefId>, evidence: Evidence) -> Match {
         let ambiguous = defs.len() > 1;
-        Match { defs, evidence, ambiguous }
+        Match { defs, evidence, ambiguous, may: Vec::new() }
     }
 
     fn nothing(evidence: Evidence) -> Match {
-        Match { defs: Vec::new(), evidence, ambiguous: false }
+        Match { defs: Vec::new(), evidence, ambiguous: false, may: Vec::new() }
     }
 }
 
@@ -165,7 +168,14 @@ pub struct CoverageIndex {
     test_code: BTreeSet<DefId>,
     // the test code a runner selects, each as the test it is
     runnable: BTreeMap<DefId, TestSite>,
+    // what a recorded run says each test is and the longest it took, by the test's file, class and name
+    recorded: BTreeMap<TestKey, Recorded>,
 }
+
+// a test by its file, class and name
+type TestKey = (String, Option<String>, String);
+// what a recorded run says a test is, and the longest it took
+type Recorded = (crate::observed::Kind, Option<u64>);
 
 impl CoverageIndex {
     // The runnable tests the source shows reaching one definition, strongest evidence first, uncapped.
@@ -232,6 +242,18 @@ impl CoverageIndex {
             refs.sort_by(|x, y| (&x.site.file, &x.site.name).cmp(&(&y.site.file, &y.site.name)));
             self.observed.insert(def, refs);
         }
+        // every fixture a run recorded says what kind of test it is and how long it took, whatever it ran; two
+        // records of one test keep the dearer
+        for f in &observed.fixtures {
+            let site = f.site();
+            let had = self.recorded.entry((site.file, site.owner, site.name)).or_insert((f.kind, f.duration_ms));
+            *had = (had.0.max(f.kind), had.1.max(f.duration_ms));
+        }
+    }
+
+    // what a recorded run says a test is, and the longest it took - `None` where no run recorded it
+    pub fn recorded(&self, site: &TestSite) -> Option<Recorded> {
+        self.recorded.get(&(site.file.clone(), site.owner.clone(), site.name.clone())).copied()
     }
 
     // The test a definition is, when a runner selects it - `None` for a helper and for code that is no test
@@ -259,6 +281,16 @@ pub struct Crates {
     pub roots: BTreeMap<String, usize>,
     // per file, the crate whose manifest is nearest above it; `None` for anything but rust
     pub of: Vec<Option<String>>,
+    // per file, built only for its crate's tests, benches and examples - each a crate of its own, which its
+    // dev-dependencies are in scope for
+    dev: Vec<bool>,
+    // per file, test code by its place (a `tests.rs` a `#[cfg(test)] mod tests;` pulls in): its crate's
+    // dev-dependencies are in scope for it too
+    tested: Vec<bool>,
+    // per file, its crate's build script - which sees its build-dependencies and nothing else
+    script: Vec<bool>,
+    // per crate, what cargo builds it against - empty until `Crates::with_deps`, which nothing is ruled out by
+    reaches: BTreeMap<String, cargo::Reachable>,
 }
 
 impl Crates {
@@ -278,19 +310,30 @@ impl Crates {
         }
         // the deepest manifest above a file is the one that builds it
         dirs.sort_by_key(|(d, _)| std::cmp::Reverse(d.len()));
-        let of = caches
+        // per file: its crate, whether it is one of the crate's tests, benches or examples, and whether it is the
+        // crate's build script
+        let placed: Vec<Option<(String, bool, bool)>> = caches
             .iter()
             .map(|c| {
                 if c.language != Language::Rust {
                     return None;
                 }
                 let p = path_str(&c.rel_path);
-                dirs.iter()
-                    .find(|(d, _)| d.is_empty() || p.strip_prefix(d).is_some_and(|r| r.starts_with('/')))
-                    .map(|(_, n)| n.clone())
+                dirs.iter().find_map(|(d, n)| {
+                    let rest = if d.is_empty() { Some(p.as_str()) } else { p.strip_prefix(d).and_then(|r| r.strip_prefix('/')) }?;
+                    let dev = ["tests/", "benches/", "examples/"].iter().any(|t| rest.starts_with(t));
+                    Some((n.clone(), dev, rest == "build.rs"))
+                })
             })
             .collect();
-        Crates { roots, of }
+        Crates {
+            roots,
+            dev: placed.iter().map(|p| p.as_ref().is_some_and(|(_, dev, _)| *dev)).collect(),
+            script: placed.iter().map(|p| p.as_ref().is_some_and(|(_, _, script)| *script)).collect(),
+            tested: caches.iter().map(|c| is_test_path(&path_str(&c.rel_path))).collect(),
+            of: placed.into_iter().map(|p| p.map(|(n, _, _)| n)).collect(),
+            reaches: BTreeMap::new(),
+        }
     }
 
     // The crate a path starts at: `my_crate::x` that crate, `crate::x` the one `file` is in
@@ -485,15 +528,87 @@ pub struct Reach {
     // the manifests' identities (crate, go module, npm name), so an integration test calling
     // `mycrate::parse` is understood as staying inside the project
     pub project_ids: BTreeSet<String>,
-    // function name -> what each definition of it returns, where that is one type
-    returns: BTreeMap<String, Vec<Returned>>,
+    // every name the root of a path may use and stay in the project: a file's stem, module, type or
+    // directory, and a crate or project by the name code calls it
+    pub names: BTreeSet<String>,
+    // every type the project declares, or defines a method of
+    pub types: BTreeSet<String>,
+    // per file, the names its imports bind from outside the project - `PathBuf` from `std::path`, `Node`
+    // from `tree_sitter`: a path starting at one leaves the project, whatever the project names its files
+    pub external: Vec<BTreeSet<String>>,
+    // every definition a value's type is read from - see `infer`
+    typing: infer::Types,
     families: Vec<&'static str>,
 }
 
-struct Returned {
-    file: usize,
-    owner: Option<String>,
-    ty: String,
+// Where a path qualifier in a typed language says its callee is, read from the path's root in the caller's
+// scope - see `Reach::path_to`
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PathTo<'q> {
+    // nothing but `crate`, `self`, `super`, `Self`: the caller's own module or type
+    Here,
+    // the root names nothing the project defines, or a name the file imports from outside it
+    Outside,
+    // A path ending at a type (`Ledger::open`, `billing::Ledger::open`) reaches that type's own function and
+    // nothing else; one ending at a module (`billing::charge`, `money.Charge`) a free function in that module.
+    Within { module: Option<&'q str>, owner: Option<&'q str> },
+}
+
+// Does an import reach outside the project - the standard library or a dependency? Read from its path
+// alone: a rust `use` from its first segment (a crate this project does not build: not `crate`, `self`,
+// `super`, a module the file declares or a project's crate), a typescript one from a path that is neither
+// relative nor a project's package. What the path cannot tell - a go import path, a C `#include`, a C#
+// `using` - is never said to leave. `unnamed`: where no manifest names the project's crates, the names the
+// project defines, any of which may be one of them.
+pub fn import_leaves(
+    lang: Language,
+    imp: &Import,
+    declared: &[String],
+    project_ids: &BTreeSet<String>,
+    unnamed: Option<&BTreeSet<String>>,
+) -> bool {
+    let names_a_project = project_ids.iter().any(|id| names_project(&imp.module, id));
+    match lang {
+        Language::Rust => {
+            let Some(first) = module_segments(&imp.module).next() else { return false };
+            !matches!(first, "crate" | "self" | "super")
+                && !declared.iter().any(|m| m == first)
+                && !names_a_project
+                && unnamed.map_or(true, |names| !names.contains(first))
+        }
+        Language::TypeScript | Language::Tsx => {
+            !imp.module.is_empty() && !imp.module.starts_with(['.', '/']) && !names_a_project
+        }
+        _ => false,
+    }
+}
+
+// The names a path qualifier walks through, without its generic arguments: `Vec::<u8>::new` is `Vec`, `new`
+// and `Store<T>.get` is `Store`, `get` - the types a call is made with say nothing about where it goes
+fn path_segments(q: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut depth = 0usize;
+    let mut start = None;
+    for (i, c) in q.char_indices() {
+        if c.is_ascii_alphanumeric() || c == '_' {
+            if depth == 0 && start.is_none() {
+                start = Some(i);
+            }
+            continue;
+        }
+        if let Some(s) = start.take() {
+            out.push(&q[s..i]);
+        }
+        match c {
+            '<' => depth += 1,
+            '>' => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+    }
+    if let Some(s) = start {
+        out.push(&q[s..]);
+    }
+    out
 }
 
 impl Reach {
@@ -501,53 +616,67 @@ impl Reach {
     // finds them. Empty is fine: crate paths then resolve by file name alone.
     pub fn of(caches: &[FileCache], projects: &[(String, String)]) -> Reach {
         let crates = Crates::find(caches, projects);
+        let aliases = file_aliases(caches, &crates);
+        let project_ids: BTreeSet<String> = projects.iter().map(|(id, _)| id.clone()).collect();
+        let mut names: BTreeSet<String> = aliases.iter().flatten().cloned().collect();
+        names.extend(crates.roots.keys().cloned());
+        names.extend(project_ids.iter().map(|id| id.replace('-', "_")));
+        let types: BTreeSet<String> = caches
+            .iter()
+            .flat_map(|c| c.types.iter().map(|t| t.name.clone()).chain(c.funcs.iter().filter_map(|f| f.owner.clone())))
+            .collect();
+        let unnamed = crates.roots.is_empty().then_some(&names);
+        let external = caches
+            .iter()
+            .map(|c| {
+                c.imports
+                    .iter()
+                    .filter(|imp| import_leaves(c.language, imp, &c.modules, &project_ids, unnamed))
+                    .flat_map(|imp| imp.names.iter().cloned())
+                    .collect()
+            })
+            .collect();
         Reach {
-            aliases: file_aliases(caches, &crates),
             imported: imported_names(caches, &crates),
-            returns: return_types(caches),
+            typing: infer::Types::of(caches),
             families: caches.iter().map(|c| c.language.family()).collect(),
-            project_ids: projects.iter().map(|(id, _)| id.clone()).collect(),
+            aliases,
+            project_ids,
+            names,
+            types,
+            external,
             crates,
         }
     }
 
-    // A call's receiver as a type name: as the extractor wrote it, or - for a local bound to a call's result
-    // (`let f = make_fees()`) - what that callee returns. `None` when the callee, or its return type, is not
-    // known: an unknown receiver, which is not the same as one from outside the project.
-    pub fn receiver<'r>(&'r self, file: usize, recv: &'r str) -> Option<&'r str> {
-        let Some(callee) = returned_by_callee(recv) else { return Some(recv) };
-        let (qualifier, name) = match callee.rfind(['.', ':']) {
-            Some(i) => (Some(callee[..i].trim_end_matches(':')), &callee[i + 1..]),
-            None => (None, callee),
-        };
-        let family = self.families[file];
-        let mut defs: Vec<&Returned> =
-            self.returns.get(name)?.iter().filter(|r| self.families[r.file] == family).collect();
-        match qualifier.map(last_name) {
-            // `Fees::build()` / `Fees.create()`: the type's own function
-            Some(q) if q.starts_with(|c: char| c.is_ascii_uppercase()) => {
-                defs.retain(|r| r.owner.as_deref() == Some(q));
+    // What a path qualifier in a typed language reaches, read from its root in the caller's scope. Only the
+    // root says where the path starts - a later segment that happens to match a file's name says nothing -
+    // and a root stays in the project when it is `crate`/`self`/`super`, a name the file imports from the
+    // project, or a name the project defines. A typescript root must be one the file binds: nothing else is
+    // in scope there. `module_decls`: the modules the calling file declares.
+    pub fn path_to<'q>(&self, file: usize, lang: Language, module_decls: &[String], qualifier: &'q str) -> PathTo<'q> {
+        let segs = path_segments(qualifier);
+        let rest: Vec<&str> = segs.iter().copied().skip_while(|s| RELATIVE_BASES.contains(s)).collect();
+        let (Some(&root), Some(&last)) = (rest.first(), rest.last()) else { return PathTo::Here };
+        if rest.len() == segs.len() {
+            if self.external[file].contains(root) {
+                return PathTo::Outside;
             }
-            // `billing.Open()` / `fees::make()`: the module or package the qualifier names, and nothing
-            // when it names none - `client.make()` is a call on a local whose type is not known
-            Some(q) => {
-                if !narrow(&mut defs, |r| self.aliases[r.file].contains(q)) {
-                    return None;
-                }
-            }
-            // `make_fees()`: the one beside the call, else the one this file imports, else the only one
-            None => {
-                let imported = self.imported[file].get(name);
-                if !narrow(&mut defs, |r| r.file == file)
-                    && !narrow(&mut defs, |r| imported.is_some_and(|s| s.contains(&r.file)))
-                    && defs.len() > 1
-                {
-                    return None;
-                }
+            let imported = self.imported[file].get(root).is_some_and(|from| !from.is_empty());
+            let declared = module_decls.iter().any(|m| m == root);
+            let inside = match lang {
+                Language::TypeScript | Language::Tsx => imported || declared,
+                _ => imported || declared || self.names.contains(root) || self.types.contains(root),
+            };
+            if !inside {
+                return PathTo::Outside;
             }
         }
-        let ty = defs.first()?.ty.as_str();
-        defs.iter().all(|r| r.ty == ty).then_some(ty)
+        if self.types.contains(last) {
+            PathTo::Within { module: None, owner: Some(last) }
+        } else {
+            PathTo::Within { module: Some(last), owner: None }
+        }
     }
 
     // The files a crate's root makes `name` reachable from: the root itself, and wherever it re-exports it from
@@ -562,40 +691,6 @@ impl Reach {
 // the last name in a path - `Fees` in `billing::Fees`
 fn last_name(path: &str) -> &str {
     module_segments(path).last().unwrap_or(path)
-}
-
-// every function whose return type names one type, by function name
-fn return_types(caches: &[FileCache]) -> BTreeMap<String, Vec<Returned>> {
-    let mut out: BTreeMap<String, Vec<Returned>> = BTreeMap::new();
-    for (fi, c) in caches.iter().enumerate() {
-        for f in &c.funcs {
-            if let Some(ty) = returned_type(f, c.language) {
-                out.entry(f.name.clone()).or_default().push(Returned { file: fi, owner: f.owner.clone(), ty });
-            }
-        }
-    }
-    out
-}
-
-// The type a call to `f` hands back, by the name a definition is looked up under: `Self` is the owner, go's
-// `(value, error)` the value. A tuple anywhere else is several values, so it names no one type.
-fn returned_type(f: &Func, lang: Language) -> Option<String> {
-    let raw = f.ret.as_deref()?.trim().trim_start_matches("->").trim();
-    // zig's error union (`!Fees`, `Error!Fees`) and odin's pointer (`^Fees`) wrap what is returned
-    let raw = raw.rsplit('!').next().unwrap_or(raw).trim_start_matches(['^', '?']);
-    let raw = raw.trim_matches(['"', '\'']).trim();
-    let raw = match raw.strip_prefix('(') {
-        Some(list) if lang == Language::Go => list.split(',').next()?.split_whitespace().last()?,
-        Some(list) if list.contains(',') => return None,
-        _ => raw,
-    };
-    let ty = normalize_type(raw);
-    if ty == "Self" {
-        return f.owner.clone();
-    }
-    let named = ty.starts_with(|c: char| c.is_alphabetic() || c == '_')
-        && ty.chars().all(|c| c.is_alphanumeric() || c == '_');
-    named.then_some(ty)
 }
 
 // Build the coverage relation. `projects` are the manifests' identities with the directory each governs -
@@ -684,16 +779,20 @@ pub fn build_over(caches: &[FileCache], contracts: &ContractIndex, reach: &Reach
                     defs: contracts.targets(link.contract),
                     evidence: Evidence::Rpc,
                     ambiguous: false,
+                    may: Vec::new(),
                 });
                 let matched = rpc.or_else(|| resolve(
                     Site {
                         file: a,
                         name: call.name.as_str(),
                         qualifier: call.qualifier.as_deref(),
-                        recv_type: call.recv_type.as_deref().and_then(|r| reach.receiver(a, r)),
+                        recv_type: call.recv_type.as_ref().and_then(|r| reach.receiver(a, r, &call.name)),
+                        lang: c.language,
+                        on_value: call.on_value,
                         package_scoped: c.language.package_scoped(),
                         implicit_members: c.language.implicit_member_scope(),
                         caller_owner: caller.and_then(|k| c.funcs[k].owner.as_deref()),
+                        test: file_is_test || call.test_ctx,
                     },
                     &tables,
                 ));
@@ -757,8 +856,17 @@ pub fn build_over(caches: &[FileCache], contracts: &ContractIndex, reach: &Reach
             };
             match matched {
                 None => external_calls += 1,
-                Some(m) if m.defs.is_empty() => unresolved_calls += 1,
-                Some(m) => calls.push((caller, m)),
+                Some(m) if m.defs.is_empty() && m.may.is_empty() => unresolved_calls += 1,
+                Some(mut m) => {
+                    // what the call reaches through an override is one more call that may reach it
+                    let may = std::mem::take(&mut m.may);
+                    if !may.is_empty() {
+                        calls.push((caller.clone(), Match { defs: may, evidence: m.evidence, ambiguous: true, may: Vec::new() }));
+                    }
+                    if !m.defs.is_empty() {
+                        calls.push((caller, m));
+                    }
+                }
             }
         }
     }
@@ -859,10 +967,12 @@ pub fn build_over(caches: &[FileCache], contracts: &ContractIndex, reach: &Reach
         observed: BTreeMap::new(),
         test_code,
         runnable,
+        recorded: BTreeMap::new(),
     }
 }
 
 // who makes a test call
+#[derive(Clone)]
 enum Caller {
     // a test a runner can select
     Test(TestSite),
@@ -1010,12 +1120,17 @@ struct Site<'a> {
     file: usize,
     name: &'a str,
     qualifier: Option<&'a str>,
-    recv_type: Option<&'a str>,
+    recv_type: Option<Receiver>,
+    lang: Language,
+    // a method of a value (`x.f()`, `make().f()`) rather than a name a path reaches - see `CallSite::on_value`
+    on_value: bool,
     package_scoped: bool,
     // a class's own methods are in scope unqualified - C++, C#, Zig
     implicit_members: bool,
     // the type the calling function is a method of, which `self.x()` names
     caller_owner: Option<&'a str>,
+    // test code - what a crate's dev-dependencies are in scope for
+    test: bool,
 }
 
 struct Tables<'a> {
@@ -1039,30 +1154,74 @@ struct Tables<'a> {
 // ties to a definition stays unresolved, whatever its name happens to match.
 fn resolve(site: Site, t: &Tables) -> Option<Match> {
     let family = t.families[site.file];
+    let typed = site.lang.is_typed();
     let owner = |&(b, k): &DefId| t.caches[b].funcs[k].owner.as_deref();
     // A bare call reaches a free function: a method takes a receiver, except where a class's own methods are
     // in scope unqualified. `self.x()` and its kin name a method of the caller's own type.
     let bare = site.qualifier.is_none() && !site.implicit_members;
+    // and never one the caller's crate is not built against, or the caller could not name - see `Reach::may_name`
+    let nameable = |d: DefId| t.reach.may_name(t.caches, site.file, d, site.test);
     let fitting = |defs: &[DefId]| -> Vec<DefId> {
-        defs.iter().copied().filter(|d| t.families[d.0] == family && !(bare && owner(d).is_some())).collect()
+        defs.iter()
+            .copied()
+            .filter(|&d| t.families[d.0] == family && !(bare && owner(&d).is_some()) && nameable(d))
+            .collect()
     };
 
-    // The receiver's declared type addresses the method exactly. A receiver
-    // the project never defines is something it got from elsewhere - an
-    // `RwLock`, a `String` - and a method on it is not this project's function
-    // however the name reads.
-    if let Some(ty) = site.recv_type {
-        if !t.project_types.contains(ty) {
+    // The receiver's type addresses the method exactly. A receiver the project never defines is something it got
+    // from elsewhere - an `RwLock`, a `String`, a vector of the project's own types - and a method on it is not
+    // this project's function however the name reads.
+    if let Some(recv) = &site.recv_type {
+        // an interface from outside the project - go's `error` - reaches the project's implementations of it as
+        // maybes, and otherwise leaves the project
+        let (ty, implemented) = match recv {
+            Receiver::Project(ty) if t.project_types.contains(ty.as_str()) => (ty.as_str(), false),
+            Receiver::Implemented(ty) => (ty.as_str(), true),
+            _ => return None,
+        };
+        // its own method or the one it inherits, and those of the types declared to extend it - see `dispatch`
+        let dispatch = t.reach.dispatch(site.file, ty, site.name);
+        let defined = |owners: &[String]| -> Vec<DefId> {
+            owners
+                .iter()
+                .flat_map(|o| t.by_owner.get(&(o.as_str(), site.name)).into_iter().flatten().copied())
+                .filter(|&d| t.families[d.0] == family && nameable(d))
+                .collect()
+        };
+        let (hits, may) = (defined(&dispatch.runs), defined(&dispatch.overrides));
+        if !hits.is_empty() || !may.is_empty() {
+            let may = may.into_iter().filter(|d| !hits.contains(d)).collect();
+            return Some(Match { may, ..Match::of(hits, Evidence::ReceiverType) });
+        }
+        if implemented {
             return None;
         }
-        if let Some(defs) = t.by_owner.get(&(ty, site.name)) {
-            let hits: Vec<DefId> = defs.iter().copied().filter(|&(b, _)| t.families[b] == family).collect();
-            if !hits.is_empty() {
-                return Some(Match::of(hits, Evidence::ReceiverType));
-            }
+        // A project type none of whose own or inherited definitions answers - one reached through a deref, a
+        // method of a library base class. In a typed language the type says which functions the call may reach
+        // and none of its own answers, so no weaker rule may; elsewhere the weaker rules still get their say.
+        if typed {
+            return Some(Match::nothing(Evidence::ReceiverType));
         }
-        // a project type whose method is not indexed under it: fall through to
-        // the weaker rules rather than claiming the call left the project
+    }
+    // A method of a value whose type is not known. In a typed language the value's type is the only thing that
+    // says what the call reaches - no word of the value's own text names a module (`parse(x).collect()`,
+    // `self.client.charge()`) - so the call is unresolved where the project defines the name, and leaves it
+    // where it does not.
+    let own_instance = site.qualifier.is_some_and(|q| SELF_BASES.contains(&q.trim()));
+    if typed && site.on_value && !own_instance {
+        let defined = t.by_name.get(site.name).is_some_and(|v| v.iter().any(|d| t.families[d.0] == family));
+        return defined.then(|| Match::nothing(Evidence::ReceiverType));
+    }
+    // A typed path is read from its root, in the caller's scope: one that starts outside the project leaves
+    // it, whatever its later segments happen to match. So does a bare name imported from outside.
+    let path = match site.qualifier {
+        Some(q) if typed => Some(t.reach.path_to(site.file, site.lang, &t.caches[site.file].modules, q)),
+        _ => None,
+    };
+    if path == Some(PathTo::Outside)
+        || (typed && site.qualifier.is_none() && t.reach.external[site.file].contains(site.name))
+    {
+        return None;
     }
 
     // What the qualifier names, once the parts that point back at the caller
@@ -1075,7 +1234,7 @@ fn resolve(site: Site, t: &Tables) -> Option<Match> {
                 .collect()
         })
         .unwrap_or_default();
-    if !segs.is_empty() {
+    if !typed && !segs.is_empty() {
         let internal = segs.iter().any(|s| t.alias_any.contains(*s))
             || t.project_ids.iter().any(|id| {
                 segs.iter().any(|s| *s == id) || site.qualifier.is_some_and(|q| names_project(q, id))
@@ -1148,6 +1307,35 @@ fn resolve(site: Site, t: &Tables) -> Option<Match> {
         return Some(Match::nothing(Evidence::Import));
     }
 
+    // A typed path reaches the type it ends at - that type's own function and no other - or, ending at a
+    // module, a free function that module holds: in a file the module names, or one the caller imports it as.
+    // A word of the path matching some other file says nothing.
+    if let Some(PathTo::Within { module, owner: ty }) = path {
+        let fits = |d: &DefId| owner(d) == ty;
+        let mut hits: Vec<DefId> = candidates
+            .iter()
+            .copied()
+            .filter(|d| fits(d))
+            .filter(|&(b, _)| {
+                module.map_or(true, |m| {
+                    t.aliases[b].contains(m) || t.imported[site.file].get(m).is_some_and(|from| from.contains(&b))
+                })
+            })
+            .collect();
+        if let Some(k) = krate {
+            narrow(&mut hits, |&(b, _)| t.reach.crates.holds(k, b));
+        }
+        // `my_crate::parse()`: what the crate's root defines or re-exports settles it
+        let rooted = krate.and_then(through_root).filter(|one| fits(one));
+        return Some(match rooted {
+            Some(one) if hits.is_empty() || (hits.len() > 1 && hits.contains(&one)) => {
+                Match::of(vec![one], Evidence::Qualifier)
+            }
+            _ if hits.is_empty() => Match::nothing(Evidence::Qualifier),
+            _ => Match::of(hits, Evidence::Qualifier),
+        });
+    }
+
     // A qualifier segment naming the file the definition lives in, and - where that file holds several - the
     // type it is a method of (`Fees::new`, `Ledger.open`). A path that names a crate settles which file;
     // what still answers in more than one place is a call that may reach any of them.
@@ -1171,6 +1359,11 @@ fn resolve(site: Site, t: &Tables) -> Option<Match> {
     }
     Some(Match::nothing(Evidence::Qualifier))
 }
+
+mod cargo;
+mod infer;
+pub use cargo::CrateDeps;
+pub use infer::{Dispatch, Receiver};
 
 #[cfg(test)]
 mod tests;

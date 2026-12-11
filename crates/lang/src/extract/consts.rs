@@ -180,6 +180,10 @@ pub(super) fn extract_consts(node: Node, ctx: &mut Ctx) {
                     end_line: last_line(node),
                     name: oneline(text(name, ctx.src)),
                     kind: "alias".to_string(),
+                    params: Vec::new(),
+                    fields: Vec::new(),
+                    alias_of: None,
+                    methods: Vec::new(),
                 });
                 return;
             }

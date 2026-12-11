@@ -114,14 +114,17 @@ enum Command {
         // exit non-zero when the change introduces an advisory
         #[arg(long)]
         fail_introduced: bool,
-        // also write a single-file HTML view of the report (Tailwind + HTMX
-        // live-query panel against `ccc run`), e.g. ccc-changes-rust.html
+        // also write a single-file HTML view of the report, e.g. ccc-changes-rust.html
         #[arg(long, value_name = "FILE")]
         html: Option<PathBuf>,
         // render --html from an existing changes JSON report instead of running
         // the analysis (no git needed)
         #[arg(long, value_name = "REPORT.json", requires = "html")]
         from: Option<PathBuf>,
+        // print only the optimal tests to run - the quickest set that runs every change a test is known to
+        // reach - and the commands that run exactly them
+        #[arg(long, conflicts_with_all = ["telemetry", "markdown"])]
+        optimal: bool,
     },
     // what this branch did to the dependency tree
     Deps {
@@ -377,6 +380,7 @@ fn run() -> Result<ExitCode> {
             fail_introduced,
             html,
             from,
+            optimal,
         } => {
             let root = canonical(&path);
 
@@ -416,6 +420,8 @@ fn run() -> Result<ExitCode> {
             }
 
             match (telemetry, markdown, format) {
+                // only the optimal tests to run, and what runs them
+                _ if optimal => print_optimal(&report.minimal_tests, format)?,
                 (true, true, _) => {
                     print!(
                         "{}",
@@ -747,6 +753,48 @@ fn print_prompts_text(r: &codecache::PromptsReport) {
     }
 }
 
+// `--optimal`: the quickest tests that between them run every change a test reaches, and the commands that run
+// exactly them. As text every line but a command is a shell comment, so the answer reads as a list and runs as
+// a script.
+fn print_optimal(m: &codecache::changes::MinimalTests, format: OutputFormat) -> Result<()> {
+    if matches!(format, OutputFormat::Json) {
+        println!("{}", serde_json::to_string(m)?);
+        return Ok(());
+    }
+    if m.tests.is_empty() {
+        println!("# no changed function is known to be reached by a test, so there is no test to run");
+        return Ok(());
+    }
+    println!(
+        "# {} test(s) run {} of {} changed function(s), every one a test reaches - {} test(s) are tied to the change{}",
+        m.tests.len(),
+        m.functions,
+        m.changed,
+        m.candidates,
+        if m.exact { "" } else { " (found greedily, not proven the quickest)" }
+    );
+    for t in &m.tests {
+        let name = match &t.owner {
+            Some(o) => format!("{o}.{}", t.test),
+            None => t.test.clone(),
+        };
+        let took = t.duration_ms.map(|ms| format!(", took {ms}ms")).unwrap_or_default();
+        println!("# {name} [{}{took}] at {}:{} - runs {} changed function(s)", t.kind, t.file, t.line, t.runs.len());
+    }
+    for c in &m.commands {
+        let selects = c["selects"].as_u64().unwrap_or(0);
+        let language = c["language"].as_str().unwrap_or("");
+        match c["command"].as_str() {
+            Some(command) => println!("{command}"),
+            None => println!(
+                "# no command for {selects} {language} test(s): {}",
+                c["reason"].as_str().unwrap_or("no runner selects them by name")
+            ),
+        }
+    }
+    Ok(())
+}
+
 fn print_changes_text(r: &ChangesReport) {
     println!(
         "changes: {} service(s), base {} ({}..{})",
@@ -781,6 +829,29 @@ fn print_changes_text(r: &ChangesReport) {
         println!("edge: {} -> {} [{kind}]{syms}", e.from, e.to);
     }
     println!("test: {}", r.services_to_test.join(", "));
+    // the quickest tests that run every change a test reaches - each one in the `ccc insights` trigger list too
+    let m = &r.minimal_tests;
+    if !m.tests.is_empty() {
+        println!(
+            "minimal tests: {} of {} tied to the change run {} of {} changed function(s), every one a test reaches{}",
+            m.tests.len(),
+            m.candidates,
+            m.functions,
+            m.changed,
+            if m.exact { "" } else { " (found greedily, not proven the quickest)" }
+        );
+        for t in &m.tests {
+            let name = match &t.owner {
+                Some(o) => format!("{o}.{}", t.test),
+                None => t.test.clone(),
+            };
+            let kind = match t.duration_ms {
+                Some(ms) => format!("{}, took {ms}ms", t.kind),
+                None => t.kind.to_string(),
+            };
+            println!("minimal: {name} [{kind}] at {}:{} (runs {} changed function(s))", t.file, t.line, t.runs.len());
+        }
+    }
     for f in r.changed_functions.iter().filter(|f| !f.tested_by.is_empty()) {
         println!(
             "covered: {}::{} L{}-{} (tested by: {})",

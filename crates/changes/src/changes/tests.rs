@@ -1,7 +1,7 @@
 use super::*;
 use super::edges::{detect_edges, impact_closure, merge_rpc_edges};
 use super::manifests::manifest_identity;
-use super::resolve::{Indexes, OwnedCall, TypeRef};
+use super::resolve::{Indexes, OwnedCall, Through, TypeRef};
 use crate::contracts::ContractIndex;
 use crate::paths::names_project;
 use globset::GlobSet;
@@ -10,6 +10,8 @@ use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
 
+mod exclude;
+mod minimal;
 mod removals;
 
 #[test]
@@ -30,22 +32,34 @@ fn svc_map(pairs: &[(&str, &[&str])]) -> BTreeMap<String, BTreeSet<String>> {
         .collect()
 }
 
+// every definition here is a free rust function
 fn test_idx(def_services: BTreeMap<String, BTreeSet<String>>, calls: Vec<OwnedCall>) -> Indexes {
+    let defs: BTreeMap<(&'static str, String), BTreeSet<String>> =
+        def_services.into_iter().map(|(name, svcs)| (("rust", name), svcs)).collect();
     Indexes {
-        def_services,
+        def_services: defs.clone(),
+        free_services: defs,
         method_services: BTreeMap::new(),
+        method_defs: BTreeMap::new(),
         type_services: BTreeMap::new(),
         module_services: BTreeMap::new(),
         project_services: BTreeMap::new(),
         imports: BTreeMap::new(),
         exact_imports: BTreeMap::new(),
         wildcard_imports: BTreeMap::new(),
+        external: BTreeMap::new(),
         calls,
         type_refs: Vec::new(),
     }
 }
 
+// a rust call as the extractor reads it: a bare name, or a path ending at the module it names
 fn call(svc: &str, name: &str, q: Option<&str>, typed: bool) -> OwnedCall {
+    let through = match (typed, q) {
+        (false, _) => Through::Loose,
+        (true, None) => Through::Here,
+        (true, Some(q)) => Through::Module(q.rsplit("::").next().unwrap_or(q).to_string()),
+    };
     OwnedCall {
         service: svc.into(),
         file: format!("{svc}/main.rs"),
@@ -54,6 +68,9 @@ fn call(svc: &str, name: &str, q: Option<&str>, typed: bool) -> OwnedCall {
         qualifier: q.map(|s| s.into()),
         recv_type: None,
         typed,
+        family: "rust",
+        through,
+        nameable: None,
     }
 }
 
@@ -63,8 +80,9 @@ fn call(svc: &str, name: &str, q: Option<&str>, typed: bool) -> OwnedCall {
 fn typed_calls_need_evidence_not_just_a_matching_name() {
     let defs = svc_map(&[
         ("charge", &["billing"]),
-        ("new", &["billing", "auth", "gateway"]),
+        ("new", &["billing", "auth"]),
         ("verify", &["auth", "billing"]),
+        ("run", &["billing", "gateway"]),
     ]);
     let idx = test_idx(
         defs,
@@ -73,6 +91,7 @@ fn typed_calls_need_evidence_not_just_a_matching_name() {
             call("gateway", "new", None, true),           // ambiguous
             call("gateway", "verify", Some("crate::auth"), true), // qualified
             call("billing", "charge", None, true),        // its own symbol
+            call("gateway", "run", None, true),           // its own too, whoever else has one
         ],
     );
     let (edges, callers, unresolved) = detect_edges(&idx, &BTreeMap::new());
@@ -117,12 +136,15 @@ fn receiver_type_resolves_a_method_call() {
             qualifier: Some("client".into()),
             recv_type: Some("Ledger".into()),
             typed: true,
+            family: "rust",
+            through: Through::Value,
+            nameable: None,
         }],
     );
     // `Ledger::charge` exists only in billing, so the ambiguity of the bare
     // name `charge` does not matter
     idx.method_services.insert(
-        ("Ledger".into(), "charge".into()),
+        ("rust", "Ledger".into(), "charge".into()),
         ["billing".to_string()].into(),
     );
     let (edges, _, unresolved) = detect_edges(&idx, &BTreeMap::new());
@@ -132,22 +154,266 @@ fn receiver_type_resolves_a_method_call() {
     assert!(unresolved.is_empty());
 }
 
-// naming another service's type in a signature is a dependency, even with
-// no call between them
+// Naming another service's type in a signature is a dependency, even with no call between them - where the
+// file brings that type in from there. A type the referring service defines itself (`Caller`), one imported
+// from outside the project (tree-sitter's `Node`), and one no import brings in (`Ledger`) are not.
 #[test]
 fn type_references_in_signatures_are_edges() {
     let mut idx = test_idx(BTreeMap::new(), Vec::new());
-    idx.type_services.insert("Invoice".into(), ["billing".to_string()].into());
+    for (ty, svcs) in [
+        ("Invoice", vec!["billing"]),
+        ("Caller", vec!["billing", "gateway"]),
+        ("Node", vec!["billing"]),
+        ("Ledger", vec!["billing"]),
+    ] {
+        idx.type_services.insert(("rust", ty.to_string()), svcs.iter().map(|s| s.to_string()).collect());
+    }
+    idx.imports.insert(
+        "gateway/main.rs".into(),
+        [("Invoice".to_string(), ["billing".to_string()].into())].into(),
+    );
+    idx.external.insert("gateway/main.rs".into(), ["Node".to_string()].into());
+    for (line, ty) in [(7, "Invoice"), (8, "Caller"), (9, "Node"), (10, "Ledger")] {
+        idx.type_refs.push(TypeRef {
+            service: "gateway".into(),
+            file: "gateway/main.rs".into(),
+            line,
+            type_name: ty.into(),
+            family: "rust",
+            nameable: None,
+        });
+    }
+    let (edges, _, _) = detect_edges(&idx, &BTreeMap::new());
+    assert_eq!(edges.len(), 1);
+    let named: Vec<&str> = edges[0].symbols.iter().map(|s| s.symbol.as_str()).collect();
+    assert_eq!(named, ["Invoice"], "only the type the file imports from billing");
+    assert_eq!(edges[0].symbols[0].kind, "type");
+    assert_eq!(edges[0].symbols[0].via, "type-reference");
+}
+
+// A typed call reaches what its type or its path names. A method of a value whose type is not known
+// (`parse_removals(diff).into_iter().collect()`) is reported with what it may have been and never made an edge,
+// whatever the value's words read (`r.changes.iter().map()`); a path from outside the project
+// (`std::process::Command::new`) is no call into it; and a method of a type the caller's own service defines
+// stays home, whoever else defines one of the name.
+#[test]
+fn typed_calls_go_by_type_and_path_never_by_name() {
+    let mut idx = test_idx(svc_map(&[("map", &["changes"]), ("new", &["edit"])]), Vec::new());
+    idx.method_defs.insert(("rust", "collect".into()), ["insights".to_string()].into());
+    idx.method_services.insert(
+        ("rust", "Caller".into(), "name".into()),
+        ["coverage".to_string(), "server".to_string()].into(),
+    );
+    let on = |name: &str, q: &str, recv: Option<&str>, through: Through| OwnedCall {
+        service: "server".into(),
+        file: "server/main.rs".into(),
+        line: 1,
+        name: name.into(),
+        qualifier: Some(q.into()),
+        recv_type: recv.map(String::from),
+        typed: true,
+        family: "rust",
+        through,
+        nameable: None,
+    };
+    idx.calls = vec![
+        on("collect", "parse_removals(diff).into_iter()", None, Through::Value),
+        on("map", "r.changes.iter()", None, Through::Value),
+        on("new", "std::process::Command", None, Through::Outside),
+        on("name", "caller", Some("Caller"), Through::Value),
+    ];
+    let (edges, callers, unresolved) = detect_edges(&idx, &BTreeMap::new());
+    assert!(edges.is_empty(), "{:?}", edges.iter().map(|e| (&e.from, &e.to)).collect::<Vec<_>>());
+    assert!(callers.is_empty());
+    let reported: Vec<(&str, &str, Vec<&str>)> = unresolved
+        .iter()
+        .map(|u| (u.symbol.as_str(), u.reason.as_str(), u.candidates.iter().map(String::as_str).collect()))
+        .collect();
+    assert_eq!(reported, [("collect", "no-evidence", vec!["insights"])]);
+}
+
+// A typed path is read from its root: `billing::charge()` reaches billing's free `charge`, a path starting at
+// a project's crate names that crate outright, and a module the caller's own service has is the one an
+// unimported path means - however many services keep a module of the name.
+#[test]
+fn a_typed_path_reaches_the_module_it_ends_at() {
+    let mut idx = test_idx(svc_map(&[("charge", &["billing", "ledger"]), ("parse", &["changes", "map"])]), Vec::new());
+    idx.module_services.insert(("rust", "billing".into()), ["billing".to_string()].into());
+    idx.module_services.insert(("rust", "resolve".into()), ["changes".to_string(), "map".to_string()].into());
+    idx.project_services.insert("acme-ledger".into(), ["ledger".to_string()].into());
+    let mut via_module = call("gateway", "charge", Some("billing"), true);
+    via_module.through = Through::Module("billing".into());
+    let mut via_crate = call("gateway", "charge", Some("acme_ledger::fees"), true);
+    via_crate.through = Through::Module("fees".into());
+    let mut own_module = call("changes", "parse", Some("resolve"), true);
+    own_module.through = Through::Module("resolve".into());
+    idx.calls = vec![via_module, via_crate, own_module];
+    let (edges, _, unresolved) = detect_edges(&idx, &BTreeMap::new());
+    let found: Vec<(&str, &str, &str)> =
+        edges.iter().flat_map(|e| e.symbols.iter().map(move |s| (e.from.as_str(), e.to.as_str(), s.via.as_str()))).collect();
+    assert_eq!(found, [("gateway", "billing", "qualifier"), ("gateway", "ledger", "project")]);
+    assert!(unresolved.is_empty(), "{unresolved:?}");
+}
+
+// What a crate is built against, read from its manifest the way cargo writes it: every table and form a dependency
+// takes, each by the name its code calls it - and nothing a workspace only sets versions for.
+#[test]
+fn a_manifests_dependencies_are_read_every_way_cargo_writes_them() {
+    let toml = r#"[package]
+name = "ccc-server"
+
+[workspace.dependencies]
+not-a-dep = "1"
+
+[dependencies]
+ccc-core.workspace = true
+serde = { version = "1", features = ["derive"] }
+helpers = { path = "../package/helpers", package = "acme-helpers" } # renamed
+"quoted-name" = "2"
+other.package = "acme-other"
+other.path = "../other"
+
+[dependencies.tables]
+version = "1"
+features = [
+    "a",
+    "b",
+]
+
+[target.'cfg(unix)'.dependencies]
+nix = "0.27"
+
+[target."x86_64-pc-windows-msvc".dependencies.winapi]
+version = "0.3"
+
+[dev-dependencies]
+ccc-edit.workspace = true
+
+[build-dependencies]
+cc = "1"
+
+[features]
+default = []
+"#;
+    let deps = cargo_deps(toml);
+    let names = |s: &BTreeSet<String>| s.iter().map(String::as_str).collect::<Vec<_>>().join(" ");
+    assert_eq!(names(&deps.normal), "acme_helpers acme_other ccc_core nix quoted_name serde tables winapi");
+    assert_eq!(names(&deps.dev), "ccc_edit");
+    assert_eq!(names(&deps.build), "cc");
+}
+
+// A call or a type is never drawn into a service it could not be built against or name a definition in - its
+// crate does not depend on that one's, or the one definition there is private: reported `unreachable`,
+// whatever the evidence. The same call where the service is reachable is an edge.
+#[test]
+fn a_service_the_caller_cannot_reach_is_reported_not_drawn() {
+    let mut idx = test_idx(svc_map(&[("charge", &["billing"])]), Vec::new());
+    idx.module_services.insert(("rust", "billing".into()), ["billing".to_string()].into());
+    let through = |svc: &str, open: &[&str]| {
+        let mut c = call(svc, "charge", Some("billing"), true);
+        c.through = Through::Module("billing".into());
+        c.nameable = Some(open.iter().map(|s| s.to_string()).collect());
+        c
+    };
+    idx.calls = vec![through("gateway", &[]), through("auth", &["billing"])];
+    idx.type_services.insert(("rust", "Invoice".into()), ["billing".to_string()].into());
+    idx.imports.insert(
+        "gateway/main.rs".into(),
+        [("Invoice".to_string(), ["billing".to_string()].into())].into(),
+    );
     idx.type_refs.push(TypeRef {
         service: "gateway".into(),
         file: "gateway/main.rs".into(),
-        line: 7,
+        line: 2,
         type_name: "Invoice".into(),
+        family: "rust",
+        nameable: Some(BTreeSet::new()),
     });
+    let (edges, _, unresolved) = detect_edges(&idx, &BTreeMap::new());
+    let pairs: Vec<(&str, &str)> = edges.iter().map(|e| (e.from.as_str(), e.to.as_str())).collect();
+    assert_eq!(pairs, [("auth", "billing")]);
+    let reported: Vec<(&str, &str, &str, Vec<&str>)> = unresolved
+        .iter()
+        .map(|u| (u.from.as_str(), u.symbol.as_str(), u.reason.as_str(), u.candidates.iter().map(String::as_str).collect()))
+        .collect();
+    assert_eq!(reported, [("gateway", "charge", "unreachable", vec!["billing"])]);
+}
+
+// The regression guard, on this repository: a rust call crosses into another service only where its crate
+// depends on that service's crate - cargo builds nothing else. Before calls in typed languages went by type and
+// path, 96 of the 172 service edges drawn here had no dependency behind them.
+#[test]
+fn rust_service_edges_follow_the_cargo_dependencies() {
+    let root = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
+    let Ok(map) = fs::read_to_string(root.join(".ccc/map.json")) else { return };
+    let map: serde_json::Value = serde_json::from_str(&map).unwrap();
+    let services: BTreeMap<String, Vec<String>> = serde_json::from_value(map["services"].clone()).unwrap();
+    let relatives: BTreeMap<String, Vec<String>> =
+        serde_json::from_value(map["relatives"].clone()).unwrap_or_default();
+    let matchers = build_matchers(&services).unwrap();
+
+    // each rust service's manifest: its package name, and the crates it depends on, dev and build included
+    let manifest = |dir: &str| fs::read_to_string(root.join(dir).join("Cargo.toml")).ok();
+    let mut crate_of: BTreeMap<String, String> = BTreeMap::new();
+    let mut deps: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for (svc, dirs) in &services {
+        let text = dirs
+            .iter()
+            .find_map(|d| manifest(d))
+            .or_else(|| dirs.iter().any(|d| d == "src").then(|| manifest("")).flatten());
+        let Some(text) = text else { continue };
+        deps.entry(svc.clone()).or_default();
+        let mut section = "";
+        for line in text.lines().map(str::trim) {
+            if line.starts_with('[') {
+                section = line;
+                continue;
+            }
+            let key = line.split(['.', '=', ' ']).next().unwrap_or("");
+            if section == "[package]" && key == "name" {
+                let name = line.split_once('=').map_or("", |(_, v)| v.trim().trim_matches('"'));
+                crate_of.insert(name.to_string(), svc.clone());
+            }
+            if matches!(section, "[dependencies]" | "[dev-dependencies]" | "[build-dependencies]") && !key.is_empty() {
+                deps.entry(svc.clone()).or_default().insert(key.to_string());
+            }
+        }
+    }
+    let direct: BTreeMap<&String, BTreeSet<&String>> =
+        deps.iter().map(|(s, ds)| (s, ds.iter().filter_map(|d| crate_of.get(d)).collect())).collect();
+    let closure = |from: &String| -> BTreeSet<&String> {
+        let mut seen = BTreeSet::new();
+        let mut todo: Vec<&String> = direct.get(from).into_iter().flatten().copied().collect();
+        while let Some(s) = todo.pop() {
+            if seen.insert(s) {
+                todo.extend(direct.get(s).into_iter().flatten().copied());
+            }
+        }
+        seen
+    };
+
+    let files = crate::scan::collect_files(root).unwrap();
+    let caches = crate::scan::build_caches(root, &files);
+    let projects = super::manifests::manifest_identities(root);
+    let reach = crate::coverage::Reach::of(&caches, &projects);
+    let idx = super::resolve::build_indexes(root, &caches, &matchers, &reach);
     let (edges, _, _) = detect_edges(&idx, &BTreeMap::new());
-    assert_eq!(edges.len(), 1);
-    assert_eq!(edges[0].symbols[0].kind, "type");
-    assert_eq!(edges[0].symbols[0].via, "type-reference");
+    let mut impossible = Vec::new();
+    for e in edges.iter().filter(|e| deps.contains_key(&e.from)) {
+        let allowed = closure(&e.from).contains(&e.to) || relatives.get(&e.from).is_some_and(|r| r.contains(&e.to));
+        if allowed {
+            continue;
+        }
+        for s in e.symbols.iter().filter(|s| s.file.ends_with(".rs")) {
+            impossible.push(format!("{} -> {}: {} at {}:{} ({}, {})", e.from, e.to, s.symbol, s.file, s.line, s.kind, s.via));
+        }
+    }
+    assert!(
+        impossible.is_empty(),
+        "{} rust reference(s) cross into a service their crate does not depend on:\n{}",
+        impossible.len(),
+        impossible.join("\n")
+    );
 }
 
 fn fixture(lang: crate::languages::Language, rel: &str, src: &str) -> FileCache {
@@ -170,6 +436,7 @@ fn fixture(lang: crate::languages::Language, rel: &str, src: &str) -> FileCache 
         withdrawn: ex.withdrawn,
         constructs: ex.constructs,
         labels: ex.labels,
+        supers: ex.supers,
     }
 }
 
@@ -766,7 +1033,7 @@ fn receiver_type_disambiguates_across_services() {
         ),
         (
             "gateway/main.rs",
-            "fn handle(led: &Ledger) -> u64 { led.post(1) }\n",
+            "use billing::ledger::Ledger;\nfn handle(led: &Ledger) -> u64 { led.post(1) }\n",
         ),
     ];
     let head: &[(&str, &str)] = &[(
@@ -837,6 +1104,42 @@ fn typed_languages_resolve_by_module_and_receiver() {
     let cpp_edge = report.edges.iter().find(|e| e.from == "api" && e.to == "lib")
         .expect("cpp api -> lib");
     assert!(cpp_edge.symbols.iter().any(|s| s.symbol == "debit" && s.via == "qualifier"));
+}
+
+// A call through a go interface runs whichever type the value is, and go never says which types those are: each
+// that has the interface's methods may be. Reported with the services that hold them - never drawn as an edge,
+// which would say the call goes there. Go's own `error` is no different.
+#[test]
+fn a_call_through_a_go_interface_is_reported_with_its_implementations() {
+    const CFG: &str = r#"{ "services": { "lib": ["lib/**"], "api": ["api/**"] } }"#;
+    let lib = |n: &str| {
+        format!(
+            "package store\n\ntype Mem struct{{}}\n\nfunc (m *Mem) Put(k string) error {{ return nil }}\n\n\
+             type Fault struct{{}}\n\nfunc (f *Fault) Error() string {{ return \"{n}\" }}\n"
+        )
+    };
+    let report = changes_fixture(
+        &[
+            (".ccc/map.json", CFG),
+            ("lib/store.go", lib("a").as_str()),
+            (
+                "api/main.go",
+                "package main\n\ntype Store interface {\n\tPut(k string) error\n}\n\n\
+                 func save(s Store) error {\n\treturn s.Put(\"k\")\n}\n\n\
+                 func describe(err error) string {\n\treturn err.Error()\n}\n",
+            ),
+        ],
+        &[("lib/store.go", lib("b").as_str())],
+        "go-dispatch",
+    );
+    assert!(!report.edges.iter().any(|e| e.from == "api" && e.to == "lib"), "a maybe is no edge");
+    let mut unresolved: Vec<_> =
+        report.unresolved_calls.iter().map(|u| (u.symbol.as_str(), u.reason.as_str(), u.candidates.clone())).collect();
+    unresolved.sort();
+    assert_eq!(
+        unresolved,
+        [("Error", "dispatch", vec!["lib".to_string()]), ("Put", "dispatch", vec!["lib".to_string()])]
+    );
 }
 
 // Two services each keep a `store` package with a `Get`; the caller's import names which one it means,

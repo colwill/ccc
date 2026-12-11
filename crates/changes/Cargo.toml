@@ -18,6 +18,7 @@ ccc-deps.workspace = true
 ccc-telemetry.workspace = true
 ccc-prompts.workspace = true
 anyhow.workspace = true
+base64.workspace = true
 globset.workspace = true
 ignore.workspace = true
 serde.workspace = true

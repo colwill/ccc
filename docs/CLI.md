@@ -167,7 +167,7 @@ Each plugin added here gives `ccc run` more:
 
 The MCP instructions it gives agents describe only the tools it has. On startup it prints `visualiser: off` with the `ccc add` that would turn it on, and each missing route answers 404 naming the plugin to add.
 
-The map rescans itself as files change. `ccc run` never records or pushes [replays](Advanced.md#replays), and never installs a git hook: recording starts only after `ccc replay enable`.
+The map rescans itself as files change. `ccc run` never records or pushes [replays](Advanced.md#replays), and never installs a git hook: recording starts only after `ccc replay enable`, and only in a project whose `.ccc/map.json` has a `replays` key.
 
 ```sh
 ccc run [PATH] [OPTIONS]
@@ -195,6 +195,7 @@ It:
 - for each changed function, lists the tests that call it directly, the fixtures a [recorded run](#observed-coverage) saw execute it, and the other services that call it
 - lists `services_to_test`: the changed services and every service that calls them, directly or through others, using `.ccc/map.json` and gRPC schemas
 - lists changed functions no test calls, calls it couldn't resolve, and changed files that belong to no service
+- picks the quickest tests that between them run every changed function a test is known to reach, unit tests first
 - always includes the dependency delta and newly added secrets
 
 ```sh
@@ -213,6 +214,7 @@ ccc changes [PATH] [OPTIONS]
 | `--telemetry` | off | Print only what the branch did to the OpenTelemetry metrics the code defines. |
 | `--markdown` | off | Print the dependency delta as markdown for an agent. With `--telemetry`, print the telemetry changes instead. |
 | `--html FILE` | none | Also write a single-file HTML view of the report. |
+| `--optimal` | off | Print only the optimal tests to run (`minimal_tests`, below). As JSON, the `minimal_tests` object. As text, each test as a `#` comment line, then the commands that run exactly them, so the output can be read or piped to `sh`. |
 | `--from REPORT.json` | none | With `--html`: render the HTML from a saved JSON report instead of analysing. Needs no git. |
 
 Each changed function carries a `coverage` label, worked out on the same call graph [`ccc insights`](#ccc-insights) triggers tests from:
@@ -229,6 +231,8 @@ Each changed function carries a `coverage` label, worked out on the same call gr
 `tested` is true for `direct`, `reachable` and `test`. `unattributed` and `uncertain` are neither tested nor untested: something reaches the function, but nothing shows that a test does. ccc reports them as they are rather than guess, and it never ties a call to a definition by its name alone. The `untested` list (and `counts.untested`) holds only `untested` functions; `counts.reachable`, `counts.unattributed` and `counts.uncertain` count the others.
 
 `tested_by` lists the tests that call the function, themselves or through a test helper (a `tested_by_sites` row names the helper as `via`), up to 25 for reading. `counts.unresolved_test_calls` counts calls in test code that name nothing the map holds with evidence: tests may reach more than the report says. For a command that runs the tests a change reaches, use [`ccc insights`](#ccc-insights).
+
+`minimal_tests` is the quickest set of tests that between them run every `direct` and `reachable` changed function. A test counts for a change the way [`ccc insights`](#ccc-insights) triggers it: it is tied to the function, or to one within 8 calls above it, so every test in the set is also in the trigger list. Each test costs what a [recorded](#observed-coverage) fixture costs: its duration, weighted by its kind (unit 1, contract 2, interop 3, integration 4, smoke 5, load 6). A test no recorded run names takes its kind from its path, the way `ccc probe` reads it, and has no duration, so its kind alone decides: two unit tests win over one integration test that runs the same changes. Of sets that cost the same, the one with fewer tests wins. `tests` lists each test, the one running the most changes first, with its `kind`, `kind_from` (`recorded` or `path`), `duration_ms` when a run recorded one, and the changed functions it `runs`. `functions` counts the changed functions the set runs, `changed` counts every changed function that isn't a test, and `candidates` counts every test tied to the ones it runs. `exact` is false when the search for the quickest set stopped early and a greedy pick took its place: the set then runs everything but isn't proven the quickest. Changed tests, and functions that are `unattributed`, `uncertain` or `untested`, are left out: nothing shows a test runs them. `commands` holds the commands that run exactly the set, one per runner and project, built the way `ccc insights` builds its trigger list's; where no runner selects a test by name, `command` is null and `reason` says why.
 
 A function's decorators and attributes (`@cache`, `#[test]`, `[Fact]`) are part of it, so adding or removing one changes the function it sits on. Its `lines` still start at the definition itself.
 
@@ -494,11 +498,11 @@ Copilot's chat log keeps no record of tool calls, so only Claude Code sessions a
 
 Comes with the `replay` plugin, as do `ccc voice`, `ccc login`, `ccc logout` and `ccc whoami`: `ccc add replay`.
 
-Manages replays: the story of what agents did on a branch, kept under `refs/ccc/replay/<branch>`. They sit beside your branches, never in them, so a merge can't carry one into the default branch. Recording is opt-in per repository. [Developers And Agents](Advanced.md#replays) covers how replays are kept private.
+Manages replays: the story of what agents did on a branch, kept under `refs/ccc/replay/<branch>`. They sit beside your branches, never in them, so a merge can't carry one into the default branch. Recording is opt-in per repository, and only a project whose `.ccc/map.json` has a `replays` key records at all. [Developers And Agents](Advanced.md#replays) covers how replays are kept private.
 
 ### ccc replay enable
 
-Turns recording on for this repository. From then on, agent sessions are saved as replays and pushed with their branches. Anything that looks like a secret is removed first, and nothing goes to a remote anyone can read unless `.ccc/map.json` allows it.
+Turns recording on for this repository. From then on, in a project whose `.ccc/map.json` has a `replays` key, agent sessions are saved as replays and pushed with their branches. Without the key nothing is recorded, and `ccc replay status` says so. Anything that looks like a secret is removed first, and nothing goes to a remote anyone can read unless `.ccc/map.json` allows it.
 
 ```sh
 ccc replay enable [PATH]

@@ -44,13 +44,13 @@ fn typed_languages_expose_types_owners_and_receivers() {
     assert_eq!(charge.owner.as_deref(), Some("Client"));
     assert_eq!(charge.param_types, vec!["Client", "u64"]);
     // both receivers resolve: one from a parameter, one from a constructor
-    let calls: Vec<(&str, Option<&str>)> = ex
+    let calls: Vec<(&str, Option<String>)> = ex
         .calls
         .iter()
         .filter(|c| c.name == "charge")
-        .map(|c| (c.name.as_str(), c.recv_type.as_deref()))
+        .map(|c| (c.name.as_str(), shown(&c.recv_type)))
         .collect();
-    assert_eq!(calls, vec![("charge", Some("Client")), ("charge", Some("Client"))]);
+    assert_eq!(calls, vec![("charge", Some("Client".into())), ("charge", Some("Client".into()))]);
 
     let go = "package billing\n\
               type Ledger struct { n int }\n\
@@ -65,7 +65,7 @@ fn typed_languages_expose_types_owners_and_receivers() {
     let m = ex.funcs.iter().find(|f| f.name == "Charge").unwrap();
     assert_eq!(m.owner.as_deref(), Some("Ledger"));
     let call = ex.calls.iter().find(|c| c.name == "Charge").unwrap();
-    assert_eq!(call.recv_type.as_deref(), Some("Ledger"));
+    assert_eq!(shown(&call.recv_type).as_deref(), Some("Ledger"));
 
     let ts = "export class Gateway { send(n: number): void {} }\n\
               export interface Wire { id: string }\n\
@@ -77,7 +77,7 @@ fn typed_languages_expose_types_owners_and_receivers() {
     assert!(ex.types.iter().any(|t| t.name == "Gateway" && t.kind == "class"));
     assert!(ex.types.iter().any(|t| t.name == "Wire" && t.kind == "interface"));
     let call = ex.calls.iter().find(|c| c.name == "send").unwrap();
-    assert_eq!(call.recv_type.as_deref(), Some("Gateway"));
+    assert_eq!(shown(&call.recv_type).as_deref(), Some("Gateway"));
 
     let cpp = "namespace billing {\n\
                class Account { public: double debit(double a); };\n\
@@ -87,13 +87,18 @@ fn typed_languages_expose_types_owners_and_receivers() {
     assert_eq!(ex.modules, vec!["billing"]);
     assert!(ex.types.iter().any(|t| t.name == "Account"));
     let call = ex.calls.iter().find(|c| c.name == "debit").unwrap();
-    assert_eq!(call.recv_type.as_deref(), Some("Account"));
+    assert_eq!(shown(&call.recv_type).as_deref(), Some("Account"));
+}
+
+// a receiver as the source would spell how its type is found
+fn shown(t: &Option<TyExpr>) -> Option<String> {
+    t.as_ref().map(ToString::to_string)
 }
 
 // the receiver type each call to `name` was given, in source order
 fn receivers(lang: Language, src: &str, name: &str) -> Vec<Option<String>> {
     let ex = extract(lang, src).unwrap();
-    ex.calls.iter().filter(|c| c.name == name).map(|c| c.recv_type.clone()).collect()
+    ex.calls.iter().filter(|c| c.name == name).map(|c| shown(&c.recv_type)).collect()
 }
 
 // Go spells a struct with braces and a constructor as a call: `NewLedger()` is a `Ledger`, never a type
@@ -135,8 +140,8 @@ fn rust_call_results_and_macro_arguments_type_their_receivers() {
                }\n";
     assert_eq!(
         receivers(Language::Rust, src, "total"),
-        vec![Some("make_fees()".into()), Some("Fees".into()), None],
-        "a call's result, a call inside `assert_eq!`, and a tuple element nothing says the type of"
+        vec![Some("make_fees()?".into()), Some("Fees".into()), Some("pair().0".into())],
+        "what a call's result carries, a call inside `assert_eq!`, and the first of what a call returns"
     );
 }
 

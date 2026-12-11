@@ -103,7 +103,7 @@ How each runtime reaches the build:
 - **TypeScript:** a package in the copy's `node_modules/ccc-probe`, imported by every probed file. The copy's `node_modules` links each installed package back to the original.
 - **Python:** a module in `.ccc-probe/python` that every probed file finds by itself. It registers with pytest as the test files load, so nothing needs installing.
 
-A test's kind comes from its file name, then its directories, innermost first: `contract`, `interop`, `integration` (or `e2e`, `it`, `acceptance`, `functional`), `smoke`, and `load` (or `perf`, `stress`, `bench`). A Rust crate's `tests/` directory is `integration`. Everything else is `unit`. `--kind 'qa/**=smoke'` overrides it.
+A test's kind comes from its file name, then its directories, innermost first: `contract`, `interop`, `integration` (or `e2e`, `it`, `acceptance`, `functional`), `smoke`, and `load` (or `perf`, `stress`, `bench`). A Rust crate's `tests/` directory, beside its `src/`, is `integration`; a `tests` module under `src/` stays `unit`. Everything else is `unit`. `--kind 'qa/**=smoke'` overrides it.
 
 Every probe stays off unless `CCC_OBSERVED_DIR` names a directory, so the copy runs unchanged otherwise. `CCC_SERVICE` names the process in its records, `CCC_RUN` names the run (`local` by default), and `CCC_COMMIT` overrides the commit the copy was made from.
 

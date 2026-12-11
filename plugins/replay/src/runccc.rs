@@ -526,7 +526,7 @@ pub fn team(root: &Path) -> Result<Option<Team>, Fault> {
             };
         }
     };
-    let Some(encrypt) = config.replays.encrypt else {
+    let Some(encrypt) = config.replays.and_then(|r| r.encrypt) else {
         return Ok(None);
     };
     if !project_ok(&encrypt.project) {
@@ -540,7 +540,7 @@ pub fn team(root: &Path) -> Result<Option<Team>, Fault> {
 
 // the service `ccc login` and `ccc whoami` talk to in a repository - the one its map.json names, else runccc's own
 pub fn client_for(root: &Path) -> Client {
-    let named = crate::config::ChangesConfig::load(root).ok().and_then(|c| c.replays.encrypt).and_then(|e| e.service);
+    let named = crate::config::ChangesConfig::load(root).ok().and_then(|c| c.replays?.encrypt).and_then(|e| e.service);
     Client::new(&service_url(named.as_deref()))
 }
 
