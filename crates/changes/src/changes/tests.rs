@@ -13,7 +13,6 @@ use std::process::Command;
 mod exclude;
 mod minimal;
 mod removals;
-mod story;
 
 #[test]
 fn bare_patterns_are_directory_prefixes() {

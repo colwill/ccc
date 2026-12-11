@@ -1,5 +1,5 @@
 use super::text::{condense, said, truncate};
-use super::{Beat, Turn, TurnEdit, Wrote, BEAT_CAP, EDIT_TEXT_CAP, EDIT_TOOLS, MAX_PARENT_HOPS};
+use super::{Beat, Turn, TurnEdit, BEAT_CAP, EDIT_TEXT_CAP, EDIT_TOOLS, MAX_PARENT_HOPS};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -46,13 +46,6 @@ fn user_prompt_text(rec: &Value) -> Option<String> {
     }
     let condensed = condense(&raw);
     (!condensed.is_empty()).then_some(condensed)
-}
-
-// The harness's own messages carry on the request before them rather than make one. That is the summary a
-// compacted conversation goes on from, and a background task's report.
-fn resumes(rec: &Value) -> bool {
-    rec.get("isCompactSummary").and_then(Value::as_bool).unwrap_or(false)
-        || rec.get("origin").and_then(|o| o.get("kind")).and_then(Value::as_str).is_some_and(|k| k != "human")
 }
 
 // A message the user sent while the agent worked, handed over mid-turn as an attachment, not a turn:
@@ -185,37 +178,6 @@ fn edits_of(block: &Value, root: &Path, ccc: &CccWrites) -> Vec<TurnEdit> {
     }
 }
 
-// The files one call wrote, each with the reason it gave. A ccc edit's reason is its `intent`, and what it wrote is
-// what its changesets applied - the file it names where it names one (`path`, a move's `from` and `to`), else every
-// file they applied; a change staged and never applied wrote nothing. Applying, dropping or undoing a changeset
-// gives no reason of its own: the calls that staged it did. An editor's own write is its file, with no reason.
-fn wrote_by(block: &Value, name: &str, named: &[String], root: &Path, ccc: &CccWrites) -> Vec<Wrote> {
-    if !is_ccc_edit(name) {
-        return edits_of(block, root, ccc).into_iter().map(|e| Wrote { path: e.path, why: None }).collect();
-    }
-    if matches!(name.rsplit("__").next(), Some("edit_apply" | "edit_discard" | "edit_revert")) {
-        return Vec::new();
-    }
-    let input = block.get("input");
-    let why = input
-        .and_then(|i| i.get("intent"))
-        .and_then(|i| i.as_str())
-        .map(str::trim)
-        .filter(|w| !w.is_empty())
-        .map(str::to_string);
-    let applied: Vec<&str> = named.iter().filter_map(|c| ccc.ledger.get(c)).flatten().map(|(p, _)| p.as_str()).collect();
-    let own: Vec<&str> = ["path", "from", "to"].iter().filter_map(|k| input.and_then(|i| i.get(*k)).and_then(|p| p.as_str())).collect();
-    let paths: Vec<&str> = if own.is_empty() { applied } else { own.into_iter().filter(|p| applied.contains(p)).collect() };
-    let mut out: Vec<Wrote> = Vec::new();
-    for path in paths {
-        let w = Wrote { path: path.to_string(), why: why.clone() };
-        if !out.contains(&w) {
-            out.push(w);
-        }
-    }
-    out
-}
-
 // paths inside the project are reported the way every other ccc report reports
 // them; paths outside it stay absolute, because that is what they are
 // ccc:skip
@@ -297,7 +259,6 @@ pub(super) fn parse_claude_with(path: &Path, root: &Path, ledger: &BTreeMap<Stri
             edits: Vec::new(),
             changesets: Vec::new(),
             beats: Vec::new(),
-            resumes: resumes(rec),
         });
     }
 
@@ -365,18 +326,12 @@ pub(super) fn parse_claude_with(path: &Path, root: &Path, ledger: &BTreeMap<Stri
                     };
                     let name = b.get("name").and_then(|n| n.as_str()).unwrap_or_default();
                     let named = if is_ccc_edit(name) { changesets_of(b, &ccc.answers) } else { reported_changesets(b, &ccc.answers) };
-                    let wrote = wrote_by(b, name, &named, root, &ccc);
                     if beats.is_empty() {
                         beats.push(Beat { at: when, ..Default::default() });
                     }
                     if let Some(last) = beats.last_mut() {
                         last.calls.push(id.to_string());
                         last.changesets.extend(named);
-                        for w in wrote {
-                            if !last.wrote.contains(&w) {
-                                last.wrote.push(w);
-                            }
-                        }
                     }
                 }
                 _ => {}

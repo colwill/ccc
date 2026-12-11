@@ -83,7 +83,6 @@ fn the_timeline_groups_into_the_asks_behind_its_steps() {
         changesets: changesets.iter().map(|c| c.to_string()).collect(),
         epoch,
         beats: Vec::new(),
-        resumes: false,
     };
     let step = |seq: u64, secs: u64, human: bool, changeset: Option<&str>| StepRef {
         seq,
@@ -139,7 +138,6 @@ fn a_step_lands_in_the_beat_it_came_in() {
         at,
         calls: calls.iter().map(|c| c.to_string()).collect(),
         changesets: changesets.iter().map(|c| c.to_string()).collect(),
-        wrote: Vec::new(),
     };
     let turn = crate::prompts::Turn {
         id: "a".into(),
@@ -153,7 +151,6 @@ fn a_step_lands_in_the_beat_it_came_in() {
         changesets: vec!["c1".into()],
         epoch: 100,
         beats: vec![beat(100_000, &["t1"], &[]), beat(110_000, &["t2"], &["c1"]), beat(120_000, &["t3"], &["c1"]), beat(130_000, &[], &[])],
-        resumes: false,
     };
     let step = |at: u64, changeset: Option<&str>, call: Option<&str>| StepRef {
         seq: 1,

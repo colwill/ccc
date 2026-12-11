@@ -15,7 +15,6 @@ mod minimal;
 mod report;
 mod resolve;
 mod services;
-mod story;
 
 pub use branch::{deps_report, prepare, Prepared};
 pub use detect::{detect, Kind, Layout, Plan, Relative, Unit};
@@ -24,7 +23,6 @@ pub use manifests::{cargo_deps, crate_deps, manifest_files, manifest_identities,
 pub use report::assemble;
 pub use resolve::qualifier_names_service;
 pub use services::{assign, build_matchers};
-pub use story::{story, Stories};
 
 // the service map is read from `.ccc/map.json`
 pub use crate::config::{ChangesConfig, EncryptConfig, ReplaysConfig, CONFIG_NAME};

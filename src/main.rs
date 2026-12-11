@@ -121,10 +121,6 @@ enum Command {
         // the analysis (no git needed)
         #[arg(long, value_name = "REPORT.json", requires = "html")]
         from: Option<PathBuf>,
-        // with --html: write the branch as stories - what each request asked of an agent, why it made each change,
-        // and what to check before merging - instead of the full report. Reads agent transcripts, as --prompts does
-        #[arg(long, requires = "html", conflicts_with = "from")]
-        session: bool,
         // print only the optimal tests to run - the quickest set that runs every change a test is known to
         // reach - and the commands that run exactly them
         #[arg(long, conflicts_with_all = ["telemetry", "markdown"])]
@@ -384,7 +380,6 @@ fn run() -> Result<ExitCode> {
             fail_introduced,
             html,
             from,
-            session,
             optimal,
         } => {
             let root = canonical(&path);
@@ -413,21 +408,13 @@ fn run() -> Result<ExitCode> {
                 worktree,
                 base,
                 service_flags,
-                // a story is told from the requests behind the change, so it reads the transcripts that name them
-                prompts: prompts || session,
+                prompts,
                 deps: true,
             };
             let report = codecache::changes(&root, &path_str(&path), &opts)?;
             if let Some(html_path) = &html {
-                if session {
-                    // the stories read the lines from git itself, against the same base the report used
-                    let stories = codecache::changes::story(&root, &report, worktree)?;
-                    let value = serde_json::to_value(&stories)?;
-                    codecache::html::write_story_html(html_path, &value, &html_title(html_path))?;
-                } else {
-                    let value = serde_json::to_value(&report)?;
-                    codecache::html::write_changes_html(html_path, &value, &html_title(html_path))?;
-                }
+                let value = serde_json::to_value(&report)?;
+                codecache::html::write_changes_html(html_path, &value, &html_title(html_path))?;
                 // stderr so stdout stays pure JSON for pipelines
                 eprintln!("wrote {}", html_path.display());
             }

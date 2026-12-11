@@ -10,31 +10,10 @@ const SCRIPT: &str = include_str!("../assets/changes.js");
 // the runccc wordmark, white on clear, and the tab icon - inline, so the page is branded with no file beside it
 const LOGO: &[u8] = include_bytes!("../../../ccc.png");
 const FAVICON: &[u8] = include_bytes!("../assets/favicon.png");
-// `--session`: the branch as stories, in runcorp.dev's look - its markup, style and script, files of their own too
-const STORY_TEMPLATE: &str = include_str!("../assets/story.html");
-const STORY_CSS: &str = include_str!("../assets/story.css");
-const STORY_SCRIPT: &str = include_str!("../assets/story.js");
 
 // a JSON block that stays one inside a page: `<\/` is a legal JSON escape and defuses any `</script` in strings
 fn inline_json(value: &Value) -> String {
     serde_json::to_string(value).unwrap_or_else(|_| "{}".into()).replace("</", "<\\/")
-}
-
-// the story page: one file, the stories carried inside it, as the report page carries the report
-pub fn render_story_html(stories: &Value, title: &str) -> String {
-    // the style goes in before the logo, which it draws; the stories go in last, so nothing in them is ever
-    // read as a placeholder
-    STORY_TEMPLATE
-        .replace("/*__CCC_STORY_CSS__*/", STORY_CSS)
-        .replace("__CCC_TITLE__", &esc(title))
-        .replace("__CCC_LOGO__", &STANDARD.encode(LOGO))
-        .replace("__CCC_FAVICON__", &STANDARD.encode(FAVICON))
-        .replace("/*__CCC_STORY_JS__*/", &STORY_SCRIPT.replace("</script", "<\\/script"))
-        .replace("__CCC_STORY__", &inline_json(stories))
-}
-
-pub fn write_story_html(path: &Path, stories: &Value, title: &str) -> Result<()> {
-    std::fs::write(path, render_story_html(stories, title)).with_context(|| format!("writing {}", path.display()))
 }
 
 // render the single-file report page. `title` names the report (by
@@ -163,82 +142,5 @@ mod tests {
         let open = rest.find('>').unwrap() + 1;
         let parsed: Value = serde_json::from_str(&rest[open..close]).unwrap();
         assert_eq!(parsed["root"], "</script><script>alert(1)</script>");
-    }
-
-    // The story page carries its stories, its style, script and brand inside it. The one thing it asks for is
-    // runcorp.dev's display face, which it names with a fallback, so it reads as it should offline too.
-    #[test]
-    fn the_story_page_is_one_file_its_stories_inside() {
-        let stories = json!({"schema": "ccc-story/1", "stories": [], "base": "</script><b>x</b>"});
-        let html = render_story_html(&stories, "ccc-story");
-        assert!(!html.contains("__CCC_"), "a placeholder was left unfilled");
-        assert!(html.contains("<title>ccc-story</title>"));
-        assert!(html.contains(&format!("data:image/png;base64,{}", STANDARD.encode(LOGO))));
-        assert!(html.contains("const S = JSON.parse"));
-        let start = html.find(r#"<script id="ccc-story" type="application/json">"#).unwrap();
-        let rest = &html[start..];
-        let (open, close) = (rest.find('>').unwrap() + 1, rest.find("</script>").unwrap());
-        let parsed: Value = serde_json::from_str(&rest[open..close]).unwrap();
-        assert_eq!(parsed, stories, "the stories round-trip, their `</script` defused");
-        for live in ["htmx", "fetch(", "XMLHttpRequest", "cdn.tailwindcss.com", "<script src", "http://"] {
-            assert!(!html.contains(live), "the story page reaches out with `{live}`");
-        }
-        let outside: Vec<&str> =
-            html.match_indices("https://").map(|(i, _)| html[i..].split(['"', '\'', ')', ' ']).next().unwrap()).collect();
-        assert!(!outside.is_empty(), "the page names no display face");
-        for url in outside {
-            assert!(url.starts_with("https://fonts.googleapis.com") || url.starts_with("https://fonts.gstatic.com"), "the page asks `{url}`");
-        }
-        assert!(STORY_CSS.contains("--display: Montserrat, ui-sans-serif, system-ui, sans-serif"), "the display face has no fallback");
-    }
-
-    // the story wears runcorp.dev's look: the neutral ground with its glow, the ccc teal, and Montserrat set heavy,
-    // italic and upper case for display
-    #[test]
-    fn the_story_wears_runcorp_s_look() {
-        for token in ["--n950: #0a0a0a", "--n50: #fafafa", "--ccc100: #e0eceb", "--ccc600: #36726f", "--ccc800: #254346"] {
-            assert!(STORY_CSS.contains(token), "the story sets no `{token}`");
-        }
-        assert!(STORY_CSS.contains("radial-gradient(ellipse at top, rgba(255, 255, 255, 0.08), transparent 60%)"));
-        let at = STORY_CSS.find(".display {").expect("no `.display` rule");
-        let display = &STORY_CSS[at..at + STORY_CSS[at..].find('}').unwrap()];
-        for part in ["var(--display)", "font-weight: 900", "font-style: italic", "text-transform: uppercase"] {
-            assert!(display.contains(part), "`.display` is not set `{part}`");
-        }
-        assert!(STORY_TEMPLATE.contains("family=Montserrat:ital,wght@0,800;0,900;1,800;1,900"));
-    }
-
-    // What plays it: a ring for each story, a bar for each card, a card that taps through and holds still, the
-    // lines behind a tap, keys to step with, and each kind of card and coverage told. No arrow is on it but a
-    // key's own label.
-    #[test]
-    fn the_story_page_plays_as_a_story_does() {
-        for id in [r#"id="tray""#, r#"id="bars""#, r#"id="story""#, r#"id="head""#, r#"id="card""#, r#"id="sheet""#] {
-            assert!(STORY_TEMPLATE.contains(id), "the story page has no `{id}`");
-        }
-        for part in [
-            "function show(",
-            "function next(",
-            "function prev(",
-            "function cardHtml(",
-            "function openSheet(",
-            "ArrowRight",
-            "ArrowDown",
-            "pointerdown",
-            "visibilitychange",
-            "localStorage",
-        ] {
-            assert!(STORY_SCRIPT.contains(part), "the story script has no `{part}`");
-        }
-        for kind in ["ask", "plan", "change", "outcome", "note", "check"] {
-            assert!(STORY_SCRIPT.contains(&format!("case '{kind}':")), "the story script tells no `{kind}` card");
-        }
-        for label in ["direct", "reachable", "unattributed", "uncertain", "untested", "test"] {
-            assert!(STORY_SCRIPT.contains(&format!("  {label}: [")), "the story script labels no `{label}` coverage");
-        }
-        for page in [STORY_TEMPLATE, STORY_SCRIPT] {
-            let pointing = page.replace("<kbd>\u{2192}</kbd>", "");
-            assert!(!pointing.contains("&rarr;") && !pointing.contains('\u{2192}'), "a font arrow is on the story page");
-        }
     }
 }

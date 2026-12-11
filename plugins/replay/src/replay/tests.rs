@@ -21,7 +21,6 @@ fn a_look_from_a_transcript_serves_its_own_sessions_ask() {
         changesets: Vec::new(),
         epoch,
         beats: Vec::new(),
-        resumes: false,
     };
     let turns = [turn("a", "s1", 100), turn("b", "s1", 102), turn("c", "s2", 150)];
     let named = by_changeset(&turns);
