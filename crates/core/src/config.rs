@@ -30,10 +30,15 @@ pub struct ChangesConfig {
     // where a recorded run's `ccc-observed/1` records are read from - files, directories or urls
     #[serde(default)]
     pub observed: Vec<Source>,
-    // what replays may do - pushing one to a remote anyone can read is allowed
-    // here, in the repository, where the whole team sees it, or not at all
+    // paths ccc leaves out of the map and of every report, whether or not git tracks them - see `exclude::Exclude`
     #[serde(default)]
-    pub replays: ReplaysConfig,
+    pub exclude: Vec<String>,
+    // Whether this project records replays at all, and what they may do. Without
+    // the key nothing is recorded, whoever turned recording on: `"replays": {}`
+    // is the project's yes, given here where the whole team sees it. Pushing one
+    // to a remote anyone can read is allowed here too, or not at all.
+    #[serde(default)]
+    pub replays: Option<ReplaysConfig>,
 }
 
 #[derive(Debug, Default, Deserialize)]

@@ -21,6 +21,7 @@ fn a_look_from_a_transcript_serves_its_own_sessions_ask() {
         changesets: Vec::new(),
         epoch,
         beats: Vec::new(),
+        resumes: false,
     };
     let turns = [turn("a", "s1", 100), turn("b", "s1", 102), turn("c", "s2", 150)];
     let named = by_changeset(&turns);
@@ -65,6 +66,9 @@ fn repo(tag: &str) -> Repo {
     sh(&work, &["push", "--quiet", "-u", "origin", "main"]);
     sh(&work, &["remote", "set-head", "origin", "main"]);
     sh(&work, &["checkout", "--quiet", "-b", "feature"]);
+    // the project records replays: its map.json has the key
+    fs::create_dir_all(work.join(".ccc")).unwrap();
+    fs::write(work.join(".ccc/map.json"), r#"{ "replays": {} }"#).unwrap();
     Repo { dir, work }
 }
 
@@ -184,6 +188,29 @@ fn nothing_is_recorded_until_someone_says_yes() {
     assert_eq!(save(&r.work, &SaveOptions::default()).unwrap().steps, 1);
     set_consent(&r.work, false).unwrap();
     assert_eq!(consent(&r.work), Consent::Off);
+}
+
+// A project records replays only where its map.json has a `replays` key, which the team sees: without one a
+// person's yes records nothing, and the person pushing hears why
+#[test]
+fn a_project_without_a_replays_key_records_nothing() {
+    let r = repo("project");
+    feed(&r.work, &[step(1, "feature", "applied", json!([]))]);
+    fs::write(r.work.join(".ccc/map.json"), r#"{ "services": {} }"#).unwrap();
+    let saved = save(&r.work, &SaveOptions { push: true, ..Default::default() }).unwrap();
+    assert!(saved.skipped.as_deref().is_some_and(|s| s.contains("no `replays` key")), "{saved:?}");
+    assert!(saved.news(), "the person who said yes hears why nothing was kept");
+    assert!(git(&r.work, &["rev-parse", "--verify", "--quiet", "refs/ccc/replay/feature"]).is_none());
+    assert_eq!(status(&r.work)["project"]["records"], json!(false));
+    assert!(explain(&r.work).contains("records no replays"));
+
+    fs::remove_file(r.work.join(".ccc/map.json")).unwrap();
+    let saved = save(&r.work, &SaveOptions::default()).unwrap();
+    assert!(saved.skipped.as_deref().is_some_and(|s| s.contains("no .ccc/map.json")), "{saved:?}");
+
+    fs::write(r.work.join(".ccc/map.json"), r#"{ "replays": {} }"#).unwrap();
+    assert_eq!(save(&r.work, &SaveOptions::default()).unwrap().steps, 1);
+    assert_eq!(status(&r.work)["project"]["records"], json!(true));
 }
 
 // what reads as a credential is taken out of a step and the texts it carries before the replay is committed

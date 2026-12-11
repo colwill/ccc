@@ -303,12 +303,15 @@ fn collect(root: &Path, side: Side, prefix: &str) -> Result<BTreeMap<String, Met
         Side::Commit(sha) => format!("{sha}:"),
         Side::Worktree => String::new(),
     };
+    let exclude = ccc_core::exclude::Exclude::load(root).map_err(|e| format!("{e:#}"))?;
     let mut candidates: Vec<String> = git_grep(root, &args)?
         .into_iter()
         .map(|line| line.strip_prefix(&strip).unwrap_or(&line).to_string())
         .filter(|rel| !rel.split('/').any(|seg| VENDORED.contains(&seg)))
         // a dotfile is tooling or local state, never the project's source
         .filter(|rel| !ccc_core::paths::is_dotfile(rel))
+        // nor is what `.ccc/map.json` excludes, tracked by git or not
+        .filter(|rel| !exclude.excludes(rel))
         // a metric defined by a test is a fixture, not something a dashboard reads
         .filter(|rel| !is_test_path(rel))
         .collect();

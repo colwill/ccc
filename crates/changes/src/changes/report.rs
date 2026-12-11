@@ -1,7 +1,8 @@
 use super::branch::Prepared;
 use super::definitions;
 use super::edges::{detect_edges, impact_closure, merge_rpc_edges};
-use super::manifests::{manifest_files, uncovered};
+use super::manifests::{manifest_files, reach_through, uncovered};
+use super::minimal::minimal_tests;
 use super::resolve::build_indexes;
 use super::services::assign;
 use super::{
@@ -73,9 +74,11 @@ pub fn assemble(
     };
 
     let manifests = manifest_files(root);
-    // each project's identity and directory: what `mycrate::parse` and `crate::parse` resolve through
-    let projects: Vec<(String, String)> = manifests.iter().map(|m| (m.identity.clone(), m.dir.clone())).collect();
     let uncovered_projects = uncovered(&manifests, &matchers);
+    // What a qualifier can name, what each file imports from where, and what each crate is built against: read
+    // the same way by coverage, the call graph and the service edges, so a call cannot reach one thing in one
+    // report and another in the next
+    let reach = reach_through(caches, &manifests);
     // Coverage and the service edges each read the map and not each other, so
     // they are built side by side.
     let (own, edges, symbol_callers, unresolved_calls) = std::thread::scope(|s| {
@@ -83,14 +86,11 @@ pub fn assemble(
         // callers - one relation, shared with `insights`, so the two reports cannot disagree about it
         let own = s.spawn(|| {
             built.is_none().then(|| {
-                let reach = coverage::Reach::of(caches, &projects);
                 let (g, mut cov) = std::thread::scope(|inner| {
                     let cov = inner.spawn(|| coverage::build_over(caches, contracts, &reach));
                     let g = build_graph_over(caches, contracts, &reach);
                     (g, cov.join().unwrap_or_else(|e| std::panic::resume_unwind(e)))
                 });
-                // the tables are large, and nothing reads them from here on
-                std::thread::spawn(move || drop(reach));
                 // what a recorded run saw each test execute, on top of what the source shows
                 cov.observe(&crate::observed::load(root, &config.observed, caches));
                 (g, cov)
@@ -102,12 +102,14 @@ pub fn assemble(
             if matchers.len() < 2 && config.relatives.is_empty() {
                 (Vec::new(), BTreeMap::new(), Vec::new())
             } else {
-                detect_edges(&build_indexes(root, caches, &matchers), &config.relatives)
+                detect_edges(&build_indexes(root, caches, &matchers, &reach), &config.relatives)
             };
         merge_rpc_edges(&mut edges, &mut symbol_callers, &mut unresolved_calls, caches, &matchers, contracts);
         let own = own.join().unwrap_or_else(|e| std::panic::resume_unwind(e));
         (own, edges, symbol_callers, unresolved_calls)
     });
+    // the tables are large, and nothing reads them from here on
+    std::thread::spawn(move || drop(reach));
     let (cov, g) = match (built, &own) {
         (Some((_, cov, g)), _) => (cov, g),
         (None, Some((g, cov))) => (cov, g),
@@ -243,6 +245,8 @@ pub fn assemble(
         }
     }
     changed_functions.sort_by(|a, b| (&a.file, a.lines[0]).cmp(&(&b.file, b.lines[0])));
+    // the fewest tests that run every change a test is known to reach, off the same graph as the labels
+    let minimal = minimal_tests(root, caches, g, cov, &changed_functions);
 
     // impact closure over reverse edges
     let impact = impact_closure(&changed_services, &edges);
@@ -295,6 +299,7 @@ pub fn assemble(
         services_to_test,
         impact,
         untested,
+        minimal_tests: minimal,
         unassigned_files: unassigned.into_iter().collect(),
         unresolved_calls,
         uncovered_projects,

@@ -141,3 +141,32 @@ fn a_definition_head_includes_its_attributes_and_decorators() {
     let t = ex.types.iter().find(|t| t.name == "Fees").unwrap();
     assert_eq!((t.head_line, t.end_line), (1, 4));
 }
+
+// Rust `#[cfg(test)]` code is test code however it is written: a block inside a function, a helper beside the
+// tests, a module not called `tests`. `cfg(not(test))` is built outside the tests too.
+#[test]
+fn rust_cfg_test_code_is_test_code_wherever_it_is() {
+    let src = "fn hosted() {\n\
+               \x20   #[cfg(test)]\n\
+               \x20   {\n\
+               \x20       held(1);\n\
+               \x20   }\n\
+               \x20   #[cfg(not(test))]\n\
+               \x20   spawned(2);\n\
+               }\n\
+               #[cfg(test)]\n\
+               fn fixture() -> u32 { made(3) }\n\
+               #[cfg(test)]\n\
+               mod support {\n\
+               \x20   pub fn seeded() -> u32 { grown(4) }\n\
+               }\n\
+               #[cfg(feature = \"x\")]\n\
+               fn shipped() -> u32 { 5 }\n";
+    let ex = extract(Language::Rust, src).unwrap();
+    let call = |name: &str| ex.calls.iter().find(|c| c.name == name).unwrap_or_else(|| panic!("no call to {name}"));
+    assert!(call("held").test_ctx, "a #[cfg(test)] block in a plain function");
+    assert!(!call("spawned").test_ctx, "cfg(not(test)) is built outside the tests");
+    assert!(call("made").test_ctx && call("grown").test_ctx);
+    let funcs: Vec<(&str, bool)> = ex.funcs.iter().map(|f| (f.name.as_str(), f.test_ctx)).collect();
+    assert_eq!(funcs, [("hosted", false), ("fixture", true), ("seeded", true), ("shipped", false)]);
+}

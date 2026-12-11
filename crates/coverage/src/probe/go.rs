@@ -366,7 +366,7 @@ mod tests {
         let out = rewrite("store.go", src, false);
         assert!(out.starts_with("package shop; import cccprobe \"ccc.invalid/probe\" // the shop\n"), "{out}");
         // the owner is spelled the way the map spells it, so a record ties back by owner as well as name
-        assert!(out.contains("func (s *Store[T]) Put(id string) error { cccprobe.Hit(\"store.go\", \"Store[T].Put\", 5);\n"), "{out}");
+        assert!(out.contains("func (s *Store[T]) Put(id string) error { cccprobe.Hit(\"store.go\", \"Store.Put\", 5);\n"), "{out}");
         assert!(out.contains("func init() { fmt.Println() }"), "init counts nothing: {out}");
         // main is only a program's entry in package main
         assert!(!out.contains("Flush"), "{out}");

@@ -201,9 +201,12 @@ mod tests {
             head_line: 1,
             test_ctx,
             test,
+            visibility: Default::default(),
             owner: owner.map(str::to_string),
             param_types: Vec::new(),
             metrics: Default::default(),
+            is_async: false,
+            sig: None,
         }
     }
 

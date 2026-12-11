@@ -1,4 +1,4 @@
-use super::resolve::{resolve_call, Indexes, Via};
+use super::resolve::{resolve_call, resolve_type, Indexes, Via};
 use super::services::assign;
 use super::{EdgeSymbol, Impact, ServiceEdge, UnresolvedCall};
 use crate::contracts::ContractIndex;
@@ -61,8 +61,8 @@ pub(super) fn detect_edges(
                 );
             }
             Err((reason, candidates)) => {
-                // `local` and `undefined` are not project dependencies at all
-                if !matches!(reason.as_str(), "ambiguous" | "no-evidence") {
+                // `local`, `undefined`, `external` and `unowned` are not project dependencies at all
+                if !matches!(reason.as_str(), "ambiguous" | "no-evidence" | "unreachable" | "dispatch") {
                     continue;
                 }
                 let key = (call.service.clone(), call.name.clone());
@@ -80,14 +80,12 @@ pub(super) fn detect_edges(
         }
     }
 
-    // using another service's type is a dependency even with no call
+    // using another service's type is a dependency even with no call - where the file brings that type in
     for t in &idx.type_refs {
-        let Some(svcs) = idx.type_services.get(&t.type_name) else { continue };
-        let targets: Vec<&String> = svcs.iter().filter(|s| **s != t.service).collect();
-        if let [target] = targets[..] {
+        if let Some(target) = resolve_type(t, idx) {
             record(
                 &t.service,
-                target,
+                &target,
                 EdgeSymbol {
                     symbol: t.type_name.clone(),
                     file: t.file.clone(),

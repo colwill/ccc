@@ -77,6 +77,7 @@ pub(super) fn parse_copilot(path: &Path) -> Vec<Turn> {
                 edits: Vec::new(),
                 changesets: Vec::new(),
                 beats: Vec::new(),
+                resumes: false,
             })
         })
         .collect()

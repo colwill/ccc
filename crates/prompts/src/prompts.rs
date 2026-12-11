@@ -126,6 +126,10 @@ pub struct Turn {
     // what the agent said as it worked, each with the calls it made next - the visualiser's story of the ask
     #[serde(skip)]
     pub beats: Vec<Beat>,
+    // The harness sent it, not a person: the summary a compacted conversation goes on from, or a background
+    // task's report. The work after it carries on the request before it. Not serialised.
+    #[serde(skip)]
+    pub resumes: bool,
 }
 
 // one thing an agent said as it worked, and the tool calls it made before it spoke again
@@ -139,6 +143,15 @@ pub struct Beat {
     pub calls: Vec<String>,
     // the changesets those calls named
     pub changesets: Vec<String>,
+    // the files those calls wrote that are still written - each with the reason the call gave for it
+    pub wrote: Vec<Wrote>,
+}
+
+// one file a beat's calls wrote, and why: the `intent` a ccc edit gives each change; an editor's own write gives none
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Wrote {
+    pub path: String,
+    pub why: Option<String>,
 }
 
 // the beat of its ask a step came in - its own call's, else the latest naming its changeset by then, else the one being spoken

@@ -1,5 +1,6 @@
 pub mod config;
 pub mod diff;
+pub mod exclude;
 pub mod fetch;
 pub mod git;
 pub mod par;

@@ -583,3 +583,110 @@ fn a_call_to_a_name_defined_twice_is_a_maybe_edge() {
         assert_eq!(maybe, ["joins"], "{d:?}");
     }
 }
+
+// What drew `report -> changes`: `r.changes.iter().map(..)` calls `map` on a value, and only the value's type
+// could say which `map` that is. A module that happens to share a word of the receiver (`changes`) is not
+// evidence - neither a test of it nor a call-graph edge, certain or maybe.
+#[test]
+fn a_word_inside_a_value_names_no_module() {
+    let (_dir, caches) = caches("a_word_inside_a_value_names_no_module", &[
+        ("src/changes.rs", "pub fn map(n: u32) -> u32 { n }\n"),
+        (
+            "src/report.rs",
+            "pub struct Report { pub changes: Vec<u32> }\n\
+             pub fn bump(r: &Report) -> Vec<u32> { r.changes.iter().map(|c| c + 1).collect() }\n\
+             #[cfg(test)]\nmod tests {\n    #[test]\n    fn bumps() {\n        let r = super::Report { changes: vec![1] };\n        \
+             r.changes.iter().map(|c| c + 1).count();\n        super::bump(&r);\n    }\n}\n",
+        ),
+    ]);
+    let cov = index(&caches);
+    let map = def(&caches, "src/changes.rs", "map");
+    assert!(cov.is_covered(def(&caches, "src/report.rs", "bump")), "the real call still resolves");
+    assert!(!cov.is_covered(map), "{:?}", cov.covering(map));
+    assert!(cov.maybe(map).is_empty(), "{:?}", cov.maybe(map));
+    let g = crate::graph::build_graph(&caches, &ContractIndex::default());
+    let at = g.position(map).unwrap();
+    assert!(g.into[at].is_empty() && g.maybe_into[at].is_empty(), "nothing calls `changes::map`");
+    assert!(g.tests_reaching(&cov, map, crate::graph::MAX_HOPS).is_none());
+}
+
+// What drew `insights -> edit`: `Command::new` under `use std::process::Command` is std's, and so is
+// `std::process::Command::new` - the project's own `Command::new` shares the name and nothing else. A path
+// whose root is bound outside the project, or is no name the project has, reaches nothing in it.
+#[test]
+fn a_path_from_outside_the_project_reaches_nothing_in_it() {
+    let (_dir, caches) = caches("a_path_from_outside_the_project_reaches_nothing_in_it", &[
+        ("src/command.rs", "pub struct Command;\nimpl Command {\n    pub fn new(s: &str) -> Command { Command }\n}\n"),
+        (
+            "src/git.rs",
+            "use std::process::Command;\n\
+             pub fn head() -> Option<String> {\n    let out = Command::new(\"git\").output().ok()?;\n    \
+             String::from_utf8(out.stdout).ok()\n}\n\
+             #[cfg(test)]\nmod tests {\n    #[test]\n    fn reads_head() {\n        \
+             std::process::Command::new(\"git\").output().ok();\n        super::head();\n    }\n}\n",
+        ),
+    ]);
+    let cov = index(&caches);
+    let new = def(&caches, "src/command.rs", "new");
+    assert!(cov.is_covered(def(&caches, "src/git.rs", "head")), "the real call still resolves");
+    assert!(!cov.is_covered(new), "{:?}", cov.covering(new));
+    assert!(cov.maybe(new).is_empty(), "{:?}", cov.maybe(new));
+    let g = crate::graph::build_graph(&caches, &ContractIndex::default());
+    let at = g.position(new).unwrap();
+    assert!(g.into[at].is_empty() && g.maybe_into[at].is_empty(), "nothing in the project calls `Command::new`");
+}
+
+// Cargo builds a crate against what its manifest names, and what those name, and nothing else - its tests
+// against its dev-dependencies too. A call reaches nothing in a crate its own is not built against, and nothing
+// another crate keeps to itself: a `pub(crate)` function is no target from another crate, nor from the crate's
+// own integration tests, which are crates of their own. Without the manifests' word nothing is ruled out.
+#[test]
+fn a_call_reaches_only_crates_its_own_is_built_against_and_what_they_export() {
+    let (_dir, caches) = caches("cargo_gate", &[
+        ("crates/billing/src/lib.rs", "pub fn charge(c: u64) -> u64 { c }\npub(crate) fn audit(c: u64) -> u64 { c }\n"),
+        (
+            "crates/billing/tests/api.rs",
+            "#[test]\nfn audits() {\n    acme_billing::charge(1);\n    acme_billing::audit(1);\n}\n",
+        ),
+        ("crates/ledger/src/lib.rs", "pub fn post(c: u64) -> u64 { c }\n"),
+        (
+            "crates/app/src/lib.rs",
+            "pub fn run() -> u64 {\n    acme_billing::charge(1) + acme_billing::audit(2) + acme_ledger::post(3)\n}\n\
+             #[cfg(test)]\nmod tests {\n    #[test]\n    fn runs() {\n        acme_ledger::post(4);\n    }\n}\n",
+        ),
+    ]);
+    let projects = vec![
+        ("acme-billing".to_string(), "crates/billing".to_string()),
+        ("acme-ledger".to_string(), "crates/ledger".to_string()),
+        ("acme-app".to_string(), "crates/app".to_string()),
+    ];
+    let app = CrateDeps {
+        normal: ["acme_billing".to_string()].into(),
+        dev: ["acme_ledger".to_string()].into(),
+        build: BTreeSet::new(),
+    };
+    let deps: BTreeMap<String, CrateDeps> = [("acme_app".to_string(), app)].into();
+    let charge = def(&caches, "crates/billing/src/lib.rs", "charge");
+    let audit = def(&caches, "crates/billing/src/lib.rs", "audit");
+    let post = def(&caches, "crates/ledger/src/lib.rs", "post");
+    let run = def(&caches, "crates/app/src/lib.rs", "run");
+
+    let reach = Reach::of(&caches, &projects).with_deps(&deps);
+    let g = crate::graph::build_graph_over(&caches, &ContractIndex::default(), &reach);
+    let calls = |to: DefId| g.into[g.position(to).unwrap()].contains(&g.position(run).unwrap());
+    assert!(calls(charge), "`run` is built against billing");
+    assert!(!calls(audit), "billing's `audit` is billing's own");
+    assert!(!calls(post), "ledger is a dev-dependency: `run` is not built against it");
+    let cov = build_over(&caches, &ContractIndex::default(), &reach);
+    let tests_of = |d: DefId| -> Vec<String> { cov.covering(d).iter().map(|r| r.site.name.clone()).collect() };
+    assert_eq!(tests_of(post), ["runs"], "the crate's tests are built against its dev-dependencies");
+    assert_eq!(tests_of(charge), ["audits"]);
+    assert!(tests_of(audit).is_empty(), "an integration test sees what the library exports and no more");
+
+    // the same tree with no manifest read: nothing is ruled out on a guess
+    let open = Reach::of(&caches, &projects);
+    let g = crate::graph::build_graph_over(&caches, &ContractIndex::default(), &open);
+    assert!(g.into[g.position(post).unwrap()].contains(&g.position(run).unwrap()));
+}
+
+mod infer;

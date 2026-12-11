@@ -2,6 +2,7 @@ use crate::languages::Language;
 use crate::model::{Counts, FileCache};
 use crate::{extract, naming, parse_cache, render};
 use anyhow::{Context, Result};
+use ccc_core::exclude::Exclude;
 use ignore::WalkBuilder;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
@@ -21,6 +22,9 @@ pub const BUILD_DIRS: &[&str] = &["target", "dist", "build", "out", "vendor"];
 
 // skip lage files
 pub const MAX_FILE_BYTES: u64 = 2_000_000;
+
+// what a skip says of a path `.ccc/map.json`'s `exclude` leaves out
+pub const EXCLUDED: &str = "excluded by .ccc/map.json";
 
 pub struct ScanReport {
     pub files: usize,
@@ -50,9 +54,21 @@ pub fn collect_files(root: &Path) -> Result<Vec<PathBuf>> {
 pub fn discover(root: &Path) -> Result<(Vec<PathBuf>, Vec<Skipped>)> {
     let mut out = Vec::new();
     let mut skipped = Vec::new();
-    // the build directories the walk would not enter, relative to the root
+    // What `.ccc/map.json` leaves out, tracked by git or not. A map.json that cannot be read leaves nothing out
+    // and says so: what it meant to leave out shows, rather than the map going missing.
+    let exclude = Exclude::load(root).unwrap_or_else(|e| {
+        skipped.push(Skipped {
+            path: ".ccc/map.json".to_string(),
+            reason: format!("its `exclude` could not be read, so nothing is excluded: {e:#}"),
+        });
+        Exclude::default()
+    });
+    // the build directories the walk would not enter, and the directories `exclude` names, relative to the root
     let build_dirs: Arc<Mutex<Vec<PathBuf>>> = Arc::default();
     let seen = Arc::clone(&build_dirs);
+    let excluded_dirs: Arc<Mutex<Vec<PathBuf>>> = Arc::default();
+    let left_out = Arc::clone(&excluded_dirs);
+    let leave_out = exclude.clone();
     let base = root.to_path_buf();
     let walker = WalkBuilder::new(root)
         .hidden(true)
@@ -66,6 +82,15 @@ pub fn discover(root: &Path) -> Result<(Vec<PathBuf>, Vec<Skipped>)> {
             let name = e.file_name().to_string_lossy();
             if SKIP_DIRS.contains(&name.as_ref()) {
                 return false;
+            }
+            // a directory `.ccc/map.json` excludes is never entered, whatever git tracks in it
+            if let Ok(rel) = e.path().strip_prefix(&base) {
+                if e.depth() > 0 && leave_out.excludes(&slashed(rel)) {
+                    if let Ok(mut left) = left_out.lock() {
+                        left.push(rel.to_path_buf());
+                    }
+                    return false;
+                }
             }
             if BUILD_DIRS.contains(&name.as_ref()) {
                 if let (Ok(rel), Ok(mut seen)) = (e.path().strip_prefix(&base), seen.lock()) {
@@ -89,6 +114,11 @@ pub fn discover(root: &Path) -> Result<(Vec<PathBuf>, Vec<Skipped>)> {
         if Language::from_path(path).is_none() {
             continue;
         }
+        let rel = slashed(path.strip_prefix(root).unwrap_or(path));
+        if exclude.excludes(&rel) {
+            skipped.push(Skipped { path: rel, reason: EXCLUDED.to_string() });
+            continue;
+        }
         if let Ok(meta) = dent.metadata() {
             if meta.len() > MAX_FILE_BYTES {
                 skipped.push(too_large(root, path, meta.len()));
@@ -110,6 +140,10 @@ pub fn discover(root: &Path) -> Result<(Vec<PathBuf>, Vec<Skipped>)> {
                 if hidden || Language::from_path(&rel).is_none() {
                     continue;
                 }
+                if exclude.excludes(&slashed(&rel)) {
+                    skipped.push(Skipped { path: slashed(&rel), reason: EXCLUDED.to_string() });
+                    continue;
+                }
                 let path = root.join(&rel);
                 let Ok(meta) = fs::symlink_metadata(&path) else { continue };
                 if !meta.is_file() {
@@ -127,6 +161,10 @@ pub fn discover(root: &Path) -> Result<(Vec<PathBuf>, Vec<Skipped>)> {
             reason: "build output: not a git repository, so skipped by name".to_string(),
         })),
     }
+    let excluded_dirs = std::mem::take(&mut *excluded_dirs.lock().unwrap_or_else(|e| e.into_inner()));
+    skipped.extend(
+        excluded_dirs.iter().map(|d| Skipped { path: format!("{}/", slashed(d)), reason: EXCLUDED.to_string() }),
+    );
     out.sort();
     out.dedup();
     skipped.sort_by(|a, b| a.path.cmp(&b.path));
@@ -308,6 +346,7 @@ pub fn read_one(rel: &Path, src: &str) -> Option<FileCache> {
         withdrawn: ex.withdrawn,
         constructs: ex.constructs,
         labels: ex.labels,
+        supers: ex.supers,
     })
 }
 
@@ -521,6 +560,28 @@ mod tests {
                 ("src/latin1.rs", "not UTF-8"),
             ]
         );
+        assert_eq!(report.files, 1);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    // What `.ccc/map.json` excludes stays out of the map though git tracks it: a directory is never entered,
+    // a file matching a glob is passed over, and both are listed as left out on purpose
+    #[test]
+    fn what_map_json_excludes_stays_out_though_git_tracks_it() {
+        let dir = fixture("exclude");
+        fs::create_dir_all(dir.join("scripts/ci")).unwrap();
+        fs::write(dir.join("scripts/ci/release.py"), "def release():\n    pass\n").unwrap();
+        fs::write(dir.join("src/api.gen.rs"), "pub fn generated() {}\n").unwrap();
+        fs::create_dir_all(dir.join(".ccc")).unwrap();
+        fs::write(dir.join(".ccc/map.json"), r#"{ "exclude": ["scripts", "**/*.gen.rs"] }"#).unwrap();
+        git(&dir, &["init", "-q"]);
+        git(&dir, &["add", "."]);
+
+        let report = scan(&dir, None).expect("scan");
+        let want: BTreeSet<String> = ["src/lib.rs"].iter().map(|s| s.to_string()).collect();
+        assert_eq!(mapped(&dir), want);
+        let skipped: Vec<(&str, &str)> = report.skipped.iter().map(|s| (s.path.as_str(), s.reason.as_str())).collect();
+        assert_eq!(skipped, vec![("scripts/", EXCLUDED), ("src/api.gen.rs", EXCLUDED)]);
         assert_eq!(report.files, 1);
         let _ = fs::remove_dir_all(&dir);
     }

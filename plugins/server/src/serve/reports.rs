@@ -352,6 +352,33 @@ pub(super) fn md_changes(v: &Value, page: Page) -> String {
     }
     out.push_str(&md_secrets(&jarr(&v["secrets"], "findings")));
 
+    // the quickest tests that run every change a test reaches - each one in `test_triggers`' list as well
+    let minimal = &v["minimal_tests"];
+    let picked = jarr(minimal, "tests");
+    if !picked.is_empty() {
+        let mut body = format!(
+            "{} of {} test(s) tied to the change run {} of {} changed function(s), every one a test reaches - unit tests counted the quickest{}\n",
+            picked.len(),
+            jnum(minimal, "candidates"),
+            jnum(minimal, "functions"),
+            jnum(minimal, "changed"),
+            if jbool(minimal, "exact") { "" } else { " - found greedily, so not proven the quickest" }
+        );
+        for t in &picked {
+            let owner = jstr(t, "owner");
+            let name = if owner.is_empty() { jstr(t, "test") } else { format!("{owner}.{}", jstr(t, "test")) };
+            let took = t.get("duration_ms").and_then(|x| x.as_u64()).map(|ms| format!(", took {ms}ms")).unwrap_or_default();
+            body.push_str(&format!("{name} ({}{took}) at {} - runs {}\n", jstr(t, "kind"), at(t), jarr(t, "runs").len()));
+        }
+        for c in jarr(minimal, "commands") {
+            match c.get("command").and_then(|x| x.as_str()) {
+                Some(command) => body.push_str(&format!("run: `{command}`\n")),
+                None => body.push_str(&format!("no command for {} test(s): {}\n", jnum(&c, "selects"), jstr(&c, "reason"))),
+            }
+        }
+        md_section(&mut out, "minimal tests", &body);
+    }
+
     let funcs = jarr(v, "changed_functions");
     let (window, note) = page.apply(&funcs);
     let body: String = window

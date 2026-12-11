@@ -235,6 +235,27 @@ fn harness_noise_is_never_reported_as_a_request() {
     assert_eq!(turns[0].prompt, "rename the port field");
 }
 
+// The summary a compacted conversation goes on from, and a background task's report, are requests the harness
+// made: still turns, since the work after them is attributed to them, but marked as carrying on the one before
+#[test]
+fn the_harness_carrying_on_is_told_from_a_person_asking() {
+    let dir = tempdir::Dir::new("prompt-resume");
+    let mut summary = user("u2", None, "2026-08-20T10:05:00Z", serde_json::json!("This session is being continued from a previous conversation."));
+    summary["isCompactSummary"] = serde_json::json!(true);
+    let mut report = user("u3", None, "2026-08-20T10:06:00Z", serde_json::json!("<task-notification>build finished</task-notification>"));
+    report["origin"] = serde_json::json!({"kind": "task-notification"});
+    let mut typed = user("u4", None, "2026-08-20T10:07:00Z", serde_json::json!("and the docs"));
+    typed["origin"] = serde_json::json!({"kind": "human"});
+    let file = write(
+        dir.path(),
+        "s9.jsonl",
+        &[user("u1", None, "2026-08-20T10:00:00Z", serde_json::json!("rename the port field")), summary, report, typed],
+    );
+    let turns = parse_claude(&file, Path::new("/proj"));
+    let marked: Vec<bool> = turns.iter().map(|t| t.resumes).collect();
+    assert_eq!(marked, [false, true, true, false], "{turns:#?}");
+}
+
 #[test]
 fn a_request_that_changed_nothing_is_still_reported() {
     let dir = tempdir::Dir::new("prompt-noedit");
@@ -325,6 +346,7 @@ fn turn(id: &str, epoch: i64, edits: Vec<TurnEdit>) -> Turn {
         edits,
         changesets: Vec::new(),
         beats: Vec::new(),
+        resumes: false,
     }
 }
 
@@ -494,6 +516,52 @@ fn a_ccc_edit_is_credited_through_the_ledger_of_what_it_applied() {
     use std::io::Write;
     writeln!(f, "{}", serde_json::json!({"id": "c3-abc", "reverted": true})).unwrap();
     assert!(parse_claude(&file, root)[0].edits.is_empty());
+}
+
+// What each step wrote and why: a ccc edit's file with its `intent`, once its changeset is applied - a change
+// staged and never applied wrote nothing, and applying gives no reason of its own - and an editor's own write,
+// which is its file with no reason
+#[test]
+fn a_beat_keeps_what_its_calls_wrote_and_why() {
+    let dir = tempdir::Dir::new("prompt-wrote");
+    let root = dir.path();
+    let ledger = root.join(".ccc").join(crate::ledger::LEDGER_NAME);
+    fs::create_dir_all(ledger.parent().unwrap()).unwrap();
+    let entry = serde_json::json!({
+        "id": "c5-x", "ts": "2026-08-20T10:00:03Z", "ops": [],
+        "files": [{"path": "web/a.css", "written": ".subs {}"}, {"path": "web/b.js", "written": "go()"}],
+    });
+    fs::write(&ledger, format!("{entry}\n")).unwrap();
+    let ts = "2026-08-20T10:00:00Z";
+    let call = |id: &str, name: &str, input: Value| serde_json::json!({"type": "tool_use", "id": id, "name": name, "input": input});
+    let answer = |id: &str, text: &str| serde_json::json!({"type": "tool_result", "tool_use_id": id, "content": text});
+    let notes = root.join("NOTES.md").to_string_lossy().into_owned();
+    let file = write(
+        &root.join("transcripts"),
+        "s1.jsonl",
+        &[
+            user("u1", None, ts, serde_json::json!("keep the captions short")),
+            assistant("a1", "u1", ts, serde_json::json!([
+                {"type": "text", "text": "Two edits, then apply."},
+                call("t1", "mcp__ccc__edit_text", serde_json::json!({"path": "web/a.css", "intent": "cap the captions at two lines"})),
+                call("t2", "mcp__ccc__edit_text", serde_json::json!({"path": "web/c.css", "intent": "dropped later", "changeset": "c6-x"})),
+            ])),
+            user("r1", Some("a1"), ts, serde_json::json!([
+                answer("t1", "# edit_text web/a.css -> changeset `c5-x` (staged, nothing written yet)"),
+                answer("t2", "# edit_text web/c.css -> changeset `c6-x` (staged, nothing written yet)"),
+            ])),
+            assistant("a2", "r1", ts, serde_json::json!([
+                {"type": "text", "text": "Applying, and a note by hand."},
+                call("t3", "mcp__ccc__edit_apply", serde_json::json!({"changeset": "c5-x"})),
+                call("t4", "Edit", serde_json::json!({"file_path": notes, "new_string": "a note"})),
+            ])),
+            user("r2", Some("a2"), ts, serde_json::json!([answer("t3", "# edit_apply - applied changeset `c5-x`\n2 file(s) written")])),
+        ],
+    );
+    let turns = parse_claude(&file, root);
+    let wrote: Vec<Vec<(&str, Option<&str>)>> =
+        turns[0].beats.iter().map(|b| b.wrote.iter().map(|w| (w.path.as_str(), w.why.as_deref())).collect()).collect();
+    assert_eq!(wrote, [vec![("web/a.css", Some("cap the captions at two lines"))], vec![("NOTES.md", None)]]);
 }
 
 // ccc reached through a shell answers with its changeset all the same, and

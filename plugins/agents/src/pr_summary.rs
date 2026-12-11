@@ -146,6 +146,7 @@ mod tests {
                 changesets: vec![],
                 epoch: 0,
                 beats: vec![],
+                resumes: false,
             }],
             counts: PromptsCounts {
                 turns: 1,

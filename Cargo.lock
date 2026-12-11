@@ -298,6 +298,7 @@ name = "ccc-changes"
 version = "2.0.0"
 dependencies = [
  "anyhow",
+ "base64",
  "ccc-contracts",
  "ccc-core",
  "ccc-coverage",
@@ -329,6 +330,7 @@ name = "ccc-core"
 version = "2.0.0"
 dependencies = [
  "anyhow",
+ "globset",
  "serde",
  "serde_json",
 ]

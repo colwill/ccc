@@ -274,3 +274,64 @@ fn js_let_is_not_a_const() {
     assert!(!ex.consts.iter().any(|c| c.name == "drop"));
     assert!(!ex.consts.iter().any(|c| c.name == "also"));
 }
+
+// What a definition says of how far it can be named from, and only what it says for certain: a rust function
+// without a bare `pub` stays in its crate unless a trait carries it; an uncapitalised go name stays in its
+// package; a C or C++ `static` free function stays in its file. Everything else is open.
+#[test]
+fn a_definition_says_how_far_it_can_be_named_from() {
+    let rust = "pub fn open() {}\n\
+                fn private() {}\n\
+                pub(crate) fn crate_wide() {}\n\
+                pub(super) fn parent() {}\n\
+                pub struct Ledger;\n\
+                impl Ledger {\n\
+                \x20   pub fn post(&self) {}\n\
+                \x20   fn audit(&self) {}\n\
+                }\n\
+                impl std::fmt::Display for Ledger {\n\
+                \x20   fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result { Ok(()) }\n\
+                }\n\
+                pub trait Store {\n\
+                \x20   fn get(&self) -> u32;\n\
+                \x20   fn put(&self) {}\n\
+                }\n";
+    let go = "package money\n\
+              func Charge(c int) int { return c }\n\
+              func round(c int) int { return c }\n\
+              type Ledger struct{}\n\
+              func (l Ledger) Post() {}\n\
+              func (l Ledger) audit() {}\n";
+    let c = "static int round(int c) { return c; }\nint charge(int c) { return round(c); }\n";
+    let cpp = "class Ledger {\npublic:\n  static Ledger open() { return Ledger(); }\n};\n\
+               static int round(int c) { return c; }\nint charge(int c) { return c; }\n";
+    let seen = |lang: Language, src: &str| -> Vec<(String, Visibility)> {
+        extract(lang, src).unwrap().funcs.iter().map(|f| (f.name.clone(), f.visibility)).collect()
+    };
+    let named = |pairs: &[(&str, Visibility)]| -> Vec<(String, Visibility)> {
+        pairs.iter().map(|(n, v)| (n.to_string(), *v)).collect()
+    };
+    use Visibility::{Crate, File, Open, Package};
+    assert_eq!(
+        seen(Language::Rust, rust),
+        named(&[
+            ("open", Open),
+            ("private", Crate),
+            ("crate_wide", Crate),
+            ("parent", Crate),
+            ("post", Open),
+            ("audit", Crate),
+            // a trait's functions, and an impl of one, are as visible as the trait
+            ("fmt", Open),
+            ("get", Open),
+            ("put", Open),
+        ])
+    );
+    assert_eq!(
+        seen(Language::Go, go),
+        named(&[("Charge", Open), ("round", Package), ("Post", Open), ("audit", Package)])
+    );
+    assert_eq!(seen(Language::C, c), named(&[("round", File), ("charge", Open)]));
+    // a class's `static` member is the class's, not the file's
+    assert_eq!(seen(Language::Cpp, cpp), named(&[("open", Open), ("round", File), ("charge", Open)]));
+}

@@ -2,6 +2,7 @@ use crate::conventions::{is_test_fn_name, is_test_path};
 use crate::paths::path_str;
 use crate::extract;
 use crate::languages::Language;
+use crate::observed::Kind;
 use crate::model::{Func, Import};
 use crate::scan::{BUILD_DIRS, MAX_FILE_BYTES, SKIP_DIRS};
 use anyhow::{bail, Context, Result};
@@ -361,42 +362,9 @@ fn line_starts(text: &str) -> Vec<usize> {
     std::iter::once(0).chain(text.match_indices('\n').map(|(i, _)| i + 1)).collect()
 }
 
-// the kind a test's path says it is - its own name first, then its directories innermost out
+// the kind a test's path says it is - the one rule `ccc changes` reads a test's kind by too
 pub(crate) fn default_kind(path: &str, target: Target) -> &'static str {
-    let lower = path.to_ascii_lowercase();
-    let parts: Vec<&str> = lower.split('/').collect();
-    let (dirs, file) = parts.split_at(parts.len() - 1);
-    for word in file[0].split(['.', '_', '-']) {
-        let kind = match word {
-            "contract" | "contracts" | "pact" => "contract",
-            "interop" => "interop",
-            "integration" | "e2e" => "integration",
-            "smoke" => "smoke",
-            _ => continue,
-        };
-        return kind;
-    }
-    for dir in dirs.iter().rev() {
-        if *dir == "it" {
-            return "integration";
-        }
-        for word in dir.split(['.', '_', '-']) {
-            let kind = match word {
-                "contract" | "contracts" | "pact" | "pacts" => "contract",
-                "interop" => "interop",
-                "smoke" => "smoke",
-                "load" | "perf" | "performance" | "stress" | "soak" | "benchmark" | "benchmarks" | "bench" | "benches" => "load",
-                "integration" | "integrations" | "e2e" | "end2end" | "acceptance" | "functional" => "integration",
-                _ => continue,
-            };
-            return kind;
-        }
-    }
-    // a crate's `tests/` directory is where rust keeps its integration tests
-    if target == Target::Rust && dirs.contains(&"tests") {
-        return "integration";
-    }
-    "unit"
+    Kind::of_path(path, target == Target::Rust).label()
 }
 
 fn parse_rules(kinds: &[String]) -> Result<Vec<(GlobMatcher, &'static str)>> {
@@ -747,6 +715,9 @@ mod tests {
         assert_eq!(default_kind("payload/encode_test.go", Target::Go), "unit");
         assert_eq!(default_kind("billing/tests/refunds.rs", Target::Rust), "integration");
         assert_eq!(default_kind("billing/tests/refunds.py", Target::Python), "unit");
+        // a crate's own `tests` module sits under `src/`: its unit tests, not the crate's integration tests
+        assert_eq!(default_kind("crates/billing/src/refunds/tests/partial.rs", Target::Rust), "unit");
+        assert_eq!(default_kind("crates/billing/tests/common/mod.rs", Target::Rust), "integration");
     }
 
     #[test]
