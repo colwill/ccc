@@ -65,6 +65,8 @@ default-members = [
     "plugins/vis",
     "plugins/server",
 ]
+# vendored crates are patched dependencies, never members of this workspace
+exclude = ["vendor"]
 
 [workspace.package]
 version = "2.0.0"
@@ -125,6 +127,12 @@ age = "0.12"
 age-core = "0.12"
 # a stanza's body and the file keys the key service sends back are base64
 base64 = "0.22"
+
+# tree-sitter-go 0.25.0, still the latest release, reads only a type as `new`'s first argument, so every
+# file using go 1.26's `new(expr)` parsed with errors. The vendored copy is 0.25.0 with that one rule
+# widened - drop it once a release carries the fix (vendor/tree-sitter-go/CCC-PATCH.md)
+[patch.crates-io]
+tree-sitter-go = { path = "vendor/tree-sitter-go" }
 
 [profile.release]
 opt-level = 2

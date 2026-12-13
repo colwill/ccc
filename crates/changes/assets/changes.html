@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__CCC_TITLE__</title>
+<link rel="icon" type="image/png" href="data:image/png;base64,__CCC_FAVICON__">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,800;0,900;1,800;1,900&display=swap">
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        fontFamily: { display: ['Montserrat', 'ui-sans-serif', 'system-ui', 'sans-serif'] },
+        colors: {
+          ccc: {
+            50: '#f0f6f5', 100: '#e0eceb', 200: '#bed7d5', 300: '#9bc2bf', 400: '#6da6a2',
+            500: '#3f8a84', 600: '#36726f', 700: '#2e5b5a', 800: '#254346', 900: '#1d2c31',
+          },
+        },
+      },
+    },
+  };
+</script>
+<style>
+  summary { list-style: none; }
+  summary::-webkit-details-marker { display: none; }
+  details[open] > summary .chev { transform: rotate(180deg); }
+  details.section[open] > summary { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+  /* the ccc arrow: about the text's cap height, as wide as its viewBox allows, in the text's colour */
+  .ccc-arrow { display: inline-block; height: .72em; width: auto; vertical-align: -.04em; fill: currentColor; }
+  /* a long request shows its first lines folded, and only its whole text open */
+  details[open] > summary > .peek, details:not([open]) > summary > .unpeek { display: none; }
+  @media print {
+    #toc { display: none !important; }
+    details.section { break-inside: avoid-page; }
+  }
+</style>
+</head>
+<body class="bg-neutral-50 text-neutral-800 antialiased">
+
+<header class="relative overflow-hidden bg-neutral-950">
+  <div class="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_rgba(63,138,132,0.32),_transparent_62%)]" aria-hidden="true"></div>
+  <div class="relative mx-auto max-w-6xl px-4 pt-8 pb-14 sm:px-6 sm:pb-20 lg:px-8">
+    <div class="flex items-center justify-between gap-4">
+      <a href="https://runccc.dev" aria-label="Runccc">
+        <img src="data:image/png;base64,__CCC_LOGO__" alt="Runccc" class="h-7 w-auto sm:h-8">
+      </a>
+      <span id="meta-schema" class="rounded-full bg-white/10 px-3 py-1 font-mono text-xs text-neutral-300"></span>
+    </div>
+    <p class="mt-12 text-sm font-semibold uppercase tracking-wide text-ccc-300">Change report &middot; <span class="font-mono normal-case tracking-normal">__CCC_TITLE__</span></p>
+    <h1 id="headline" class="mt-3 max-w-4xl font-display text-3xl font-extrabold tracking-tight text-white [text-wrap:balance] sm:text-5xl"></h1>
+    <p id="verdict" class="mt-5 max-w-3xl text-lg text-neutral-300 sm:text-xl"></p>
+    <dl id="meta-line" class="mt-8 flex flex-wrap gap-x-8 gap-y-3 text-sm"></dl>
+  </div>
+  <svg class="relative block h-10 w-full text-neutral-50 sm:h-14" preserveAspectRatio="none" viewBox="0 0 1440 54" fill="currentColor" aria-hidden="true">
+    <path d="M0 22L60 16.7C120 11 240 1 360 0.3C480 0 600 9 720 16.3C840 24 960 30 1080 30.7C1200 31 1320 27 1380 24.3L1440 22V54H1380C1320 54 1200 54 1080 54C960 54 840 54 720 54C600 54 480 54 360 54C240 54 120 54 60 54H0V22Z"/>
+  </svg>
+</header>
+
+<nav id="toc" class="sticky top-0 z-30 border-b border-neutral-200 bg-neutral-50/90 backdrop-blur" aria-label="Report sections">
+  <div class="mx-auto flex max-w-6xl items-center gap-3 px-4 py-2 sm:px-6 lg:px-8">
+    <div id="toc-links" class="flex flex-1 gap-1 overflow-x-auto whitespace-nowrap text-sm"></div>
+    <div class="hidden shrink-0 gap-1 sm:flex">
+      <button type="button" id="expand-all" class="rounded-lg px-3 py-1.5 text-sm font-medium text-neutral-600 hover:bg-neutral-200/60 hover:text-neutral-950">Expand all</button>
+      <button type="button" id="collapse-all" class="rounded-lg px-3 py-1.5 text-sm font-medium text-neutral-600 hover:bg-neutral-200/60 hover:text-neutral-950">Collapse all</button>
+    </div>
+  </div>
+</nav>
+
+<main class="mx-auto max-w-6xl space-y-10 px-4 py-10 sm:px-6 lg:px-8">
+
+  <section aria-labelledby="summary-title" class="space-y-6">
+    <h2 id="summary-title" class="sr-only">Summary</h2>
+    <div id="tiles" class="grid grid-cols-2 gap-4 lg:grid-cols-4"></div>
+    <div class="grid gap-4 lg:grid-cols-5">
+      <div id="coverage-card" class="rounded-xl border border-neutral-200 bg-white p-6 shadow-sm lg:col-span-2"></div>
+      <div id="attention" class="rounded-xl border border-neutral-200 bg-white p-6 shadow-sm lg:col-span-3"></div>
+    </div>
+  </section>
+
+  <div id="sections" class="space-y-10"></div>
+
+</main>
+
+<footer class="border-t border-neutral-800 bg-neutral-950">
+  <div class="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-4 py-10 text-sm text-neutral-500 sm:flex-row sm:px-6 lg:px-8">
+    <a href="https://runccc.dev" class="opacity-70 transition-opacity hover:opacity-100" aria-label="Runccc">
+      <img id="foot-logo" alt="Runccc" class="h-5 w-auto">
+    </a>
+    <p class="text-center">Generated by <code class="text-neutral-400">ccc changes --html</code></p>
+    <a href="https://github.com/colwill/ccc" class="text-neutral-400 transition-colors hover:text-white">GitHub</a>
+  </div>
+</footer>
+
+<script id="ccc-report" type="application/json">__CCC_REPORT__</script>
+<script>
+/*__CCC_CHANGES_JS__*/
+</script>
+</body>
+</html>

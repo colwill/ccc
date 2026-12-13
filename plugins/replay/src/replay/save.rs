@@ -1,6 +1,6 @@
 use super::exposure::exposure;
 use super::narration::{share_voice, Voiced};
-use super::{ask_of, blobs, branch_of, by_changeset, consent, git, git_bytes, git_in, in_the_clear, is_repo, remote_for, sealed, sha256, share, tree_of, write_ref, Consent};
+use super::{ask_of, blobs, branch_of, by_changeset, consent, git, git_bytes, git_in, in_the_clear, is_repo, project_records, remote_for, sealed, sha256, share, tree_of, write_ref, Consent};
 use super::{ASK_LEAD_SECS, FORMAT, FORMAT_CLEAR, REF_PREFIX, UNATTRIBUTED, VOICE_PREFIX};
 use crate::prompts::Asks;
 use crate::runccc::{Fault, Seal};
@@ -84,7 +84,8 @@ pub struct Saved {
     // the replay held something in the clear - its steps encrypted now, and its history started over without it
     pub rewritten: bool,
     pub resealed: usize,
-    // a skip the person pushing must hear about - a replay that could not be encrypted
+    // a skip the person pushing must hear about - a replay that could not be encrypted, or one the project
+    // does not record though they turned recording on
     pub warn: bool,
 }
 
@@ -192,6 +193,11 @@ pub fn save(root: &Path, opts: &SaveOptions) -> Result<Saved> {
     // a replay carries prompts and code, so nothing is kept until someone said yes
     if consent(root) != Consent::On {
         return Ok(Saved::skip(&branch, "session recording is off for this repository - `ccc replay enable` turns it on"));
+    }
+    // and only in a project whose map.json has a `replays` key - the team's yes, where the team sees it. The person
+    // who turned recording on hears why nothing was kept.
+    if let Err(why) = project_records(root) {
+        return Ok(Saved { warn: true, ..Saved::skip(&branch, &why) });
     }
     let remote = opts.remote.clone().filter(|r| !r.is_empty()).or_else(|| remote_for(root, &branch));
     let allowed = opts.default_branch || git(root, &["config", "--bool", "ccc.replay.defaultBranch"]).as_deref() == Some("true");

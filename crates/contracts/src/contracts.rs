@@ -1,6 +1,7 @@
 use crate::paths::{module_segments, path_str};
 use crate::languages::Language;
 use crate::model::FileCache;
+use crate::ty::TyExpr;
 use globset::{GlobBuilder, GlobMatcher};
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Component, Path, PathBuf};
@@ -178,7 +179,7 @@ impl ContractIndex {
                 let Some(cands) = by_fold.get(&fold(&call.name)) else { continue };
                 let best = pick(cands.iter().filter_map(|&ci| {
                     let c = &idx.contracts[ci];
-                    if let Some(t) = call.recv_type.as_deref() {
+                    if let Some(t) = call.recv_type.as_ref().and_then(built) {
                         if is_stub(t, &c.service) {
                             return Some((ci, LinkEvidence::StubType));
                         }
@@ -299,6 +300,17 @@ fn fold(name: &str) -> String {
         .filter(|c| *c != '_')
         .map(|c| c.to_ascii_lowercase())
         .collect()
+}
+
+// The type a call is made on, where the file writes it: `BillingClient::connect(..).await?` is the client its
+// constructor builds, handed over through the `await`, `?` and `unwrap`
+fn built(e: &TyExpr) -> Option<&str> {
+    match e {
+        TyExpr::Is(t) => Some(t.name.as_str()),
+        TyExpr::Payload(b) | TyExpr::Deref(b) => built(b),
+        TyExpr::Method(b, m) if matches!(m.as_str(), "unwrap" | "expect" | "clone") => built(b),
+        _ => None,
+    }
 }
 
 // is `ty` the generated stub for `service`
@@ -434,6 +446,7 @@ mod tests {
             withdrawn: ex.withdrawn,
             constructs: ex.constructs,
             labels: ex.labels,
+            supers: ex.supers,
         }
     }
 

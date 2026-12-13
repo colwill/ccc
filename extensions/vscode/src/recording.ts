@@ -8,6 +8,9 @@ import type { Log } from './log';
 interface RecordingStatus {
   repo: boolean;
   consent: 'unasked' | 'on' | 'off';
+  // whether the project records replays at all - only where its .ccc/map.json has a `replays` key. Absent from
+  // an older ccc, which records without one.
+  project?: { records: boolean; why?: string };
   exposure: {
     remote: string;
     url: string;
@@ -63,7 +66,14 @@ export async function askToRecord(
   if (!(await replayAdded(bin, log))) return;
   const cwd = folder.uri.fsPath;
   const status = JSON.parse(await run(bin, ['replay', 'status', '--json', cwd], cwd)) as RecordingStatus;
-  if (!status.repo || (status.consent !== 'unasked' && !again)) return;
+  if (!status.repo) return;
+  // A project records replays only where its .ccc/map.json has a `replays` key: until it does there is nothing to
+  // ask. Asked again by the command, it says why.
+  if (status.project && !status.project.records) {
+    if (again) void vscode.window.showInformationMessage(`ccc: ${status.project.why ?? `${folder.name} records no replays`}`);
+    return;
+  }
+  if (status.consent !== 'unasked' && !again) return;
   // replays here are encrypted to the team's key on Runccc Teams, and nobody on this machine is signed in to save them
   const signedOut = !!status.encrypt?.project && !status.encrypt.login;
 

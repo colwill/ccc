@@ -40,6 +40,27 @@ fn rust_test_attr(func: Node, ctx: &Ctx) -> bool {
     false
 }
 
+// Rust code `#[cfg(test)]` compiles into its crate's tests alone - a block, a statement, a function, a module of
+// any name - so it is test code however it is written. `cfg(not(test))` and `cfg(any(test, ..))` are compiled
+// outside the tests too, and are not.
+pub(super) fn rust_cfg_test(node: Node, ctx: &Ctx) -> bool {
+    let mut at = node.prev_sibling();
+    while let Some(n) = at {
+        match n.kind() {
+            "attribute_item" => {
+                let attr: String = text(n, ctx.src).chars().filter(|c| !c.is_whitespace()).collect();
+                if attr == "#[cfg(test)]" {
+                    return true;
+                }
+            }
+            "line_comment" | "block_comment" => {}
+            _ => return false,
+        }
+        at = n.prev_sibling();
+    }
+    false
+}
+
 // `[Fact]`, `[TestMethod]`, `[NUnit.Framework.TestAttribute]` - a method's attribute lists are its own children
 fn csharp_test_attr(method: Node, ctx: &Ctx) -> bool {
     let mut cursor = method.walk();

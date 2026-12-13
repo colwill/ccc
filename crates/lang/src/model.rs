@@ -1,4 +1,5 @@
 use crate::languages::Language;
+use crate::ty::{Ty, TyExpr};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
@@ -32,7 +33,45 @@ pub struct TypeDef {
     #[serde(default)]
     pub end_line: usize,
     pub name: String,
-    pub kind: String, // struct | enum | class | interface | trait | alias | union | protocol
+    pub kind: String, // struct | enum | class | interface | constraint | trait | alias | union | protocol
+    // the type parameters it is declared with, in order - the `T` of `struct Repo<T>` - which a use of it
+    // (`Repo<Fees>`) gives types to
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub params: Vec<String>,
+    // what a value of it holds, by name: each field with the type it is declared with or, where the language
+    // declares none (python's `self.store = Store()`), assigned
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fields: Vec<FieldDef>,
+    // what an alias stands for - `Result<T, Error>` for `type Result<T> = Result<T, Error>`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alias_of: Option<Ty>,
+    // the methods a go interface asks for: a type that has every one of them satisfies it, whether it says so or
+    // not. A go interface that lists types (`interface{ ~int | ~string }`) is a `constraint`, and asks for none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub methods: Vec<MethodSig>,
+}
+
+// one method an interface asks for, and what it takes and hands back - see `Func::sig`
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MethodSig {
+    pub name: String,
+    pub sig: String,
+}
+
+// `impl Store for Mem`, `class Mem extends Base implements Store`, `class Mem : IStore`, `class Mem(Base)`, a go
+// struct embedding `Base`: a value of `ty` answers to the methods of `of` it does not define itself, and a value
+// known only as an `of` may be a `ty`
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Super {
+    pub ty: String,
+    pub of: String,
+}
+
+// one field of a type: its name, and where its type is written
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FieldDef {
+    pub name: String,
+    pub ty: TyExpr,
 }
 
 impl TypeDef {
@@ -149,12 +188,47 @@ pub struct Func {
     // inside a test scope holds too; `conventions::is_runnable_test` reads the languages that mark nothing.
     #[serde(default)]
     pub test: bool,
+    // how far the definition can be named from, where it says so itself - see `Visibility`
+    #[serde(default, skip_serializing_if = "Visibility::is_open")]
+    pub visibility: Visibility,
     // the type this is a method of, when it is one (Rust `impl T`, a Go
     // receiver, a C++/TS class). Together with `name` this addresses a method
     // precisely enough to resolve a call through its receiver's type.
     pub owner: Option<String>,
     pub param_types: Vec<String>,
     pub metrics: FuncMetrics,
+    // `async fn` / `async def`: a call hands back a future of `ret`, which is what the definition writes - where
+    // the language writes the promise itself (TS `Promise<T>`, C# `Task<T>`) this stays false
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_async: bool,
+    // a go method's parameter and result types, names and package qualifiers dropped - `(string,[]byte)(error)` -
+    // which an interface's method must match for the type to have it
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sig: Option<String>,
+}
+
+// How far a definition can be named from, as the definition itself says. Only what it shows for certain narrows
+// it: `Open` wherever saying more takes more than the definition - a `pub fn` in a private rust module, a TS
+// function an `export { }` clause names further down. A call is never resolved to a definition its caller
+// could not name (`coverage::Reach::may_name`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Visibility {
+    #[default]
+    Open,
+    // a rust function without a bare `pub` - private, `pub(crate)`, `pub(super)`: its own crate alone. One in a
+    // trait, or in an impl of one, is as visible as the trait.
+    Crate,
+    // a go name that is not capitalised: its own package - the directory - alone
+    Package,
+    // a C or C++ `static` free function: the file compiling it alone, which for a header is every includer
+    File,
+}
+
+impl Visibility {
+    pub fn is_open(&self) -> bool {
+        *self == Visibility::Open
+    }
 }
 
 impl Func {
@@ -178,7 +252,16 @@ pub struct CallSite {
     // rightmost identifier of the callee (`billing::charge` -> `charge`)
     pub name: String,
     pub qualifier: Option<String>,
-    pub recv_type: Option<String>,
+    // What the call is made on, as far as the file's syntax says: a type written out, or how the value's type
+    // follows from the project's definitions - a function's return type, a field's declared type, what a
+    // collection holds. `coverage::Reach::receiver` settles it against the whole map.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recv_type: Option<TyExpr>,
+    // The callee is a member of a value - `x.f()`, `make().f()` - not a name a path reaches (`m::f()`,
+    // `Type::f()`). The qualifier is then the value's own text: no word of it names a module, and only the
+    // value's type (`recv_type`) says what the call reaches.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub on_value: bool,
     // true when the call sits inside a test scope (e.g. a Rust `mod tests`)
     pub test_ctx: bool,
 }
@@ -253,6 +336,8 @@ pub struct FileCache {
     pub constructs: Vec<CallSite>,
     // the tests registered by title, and the lines each spans
     pub labels: Vec<Label>,
+    // what each type here is declared to extend or implement - see `Super`
+    pub supers: Vec<Super>,
 }
 
 impl FileCache {

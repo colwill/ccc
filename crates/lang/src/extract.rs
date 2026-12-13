@@ -1,27 +1,33 @@
 use crate::languages::Language;
-use crate::model::{CallSite, Const, Func, FuncMetrics, Import, Label, Note, Ref, TypeDef};
+use crate::model::{
+    CallSite, Const, FieldDef, Func, FuncMetrics, Import, Label, MethodSig, Note, Ref, Super, TypeDef, Visibility,
+};
+use crate::ty::{Ty, TyExpr};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::OnceLock;
 use tree_sitter::{Node, Parser};
 
+mod bindings;
 mod calls;
 mod consts;
 mod funcs;
 mod helpers;
 mod imports;
+mod infer;
 mod marks;
 mod metrics;
 mod notes;
 mod scopes;
 mod skips;
+mod supers;
 mod types;
 #[cfg(test)]
 mod tests;
 
 pub use metrics::loop_label;
 pub use skips::{has_skip_directive, ignore_skips, skips_ignored};
-pub use types::{normalize_type, returned_by_callee, RETURNED_BY};
+pub use types::normalize_type;
 pub(crate) use funcs::BDD_REGISTRARS;
 
 // what the walk below calls, and what the submodules share with each other -
@@ -31,12 +37,14 @@ use consts::{const_eligible, extract_consts, extract_odin_enum, extract_ts_enum,
 use funcs::{bdd_test_label, extract_func, param_pairs};
 use helpers::{first_child_of_kind, last_line, oneline, pos, strip_comment, text, truncate};
 use imports::extract_import;
-use marks::{catch_test_label, cpp_test_macro, head_line, label_span, marked_test, zig_test_name};
+use marks::{catch_test_label, cpp_test_macro, head_line, label_span, marked_test, rust_cfg_test, zig_test_name};
 use metrics::measure;
 use notes::maybe_note;
 use scopes::{cpp_function_declarator, cpp_qualified_owner, func_owner, type_def_name, type_scope};
 use skips::{apply_skips, maybe_skips};
-use types::{bind_declaration, bind_signature, qualifier_type, receiver_type};
+use bindings::{bind_signature, declared, member_assignment, opens_frame, scoped, type_shape};
+use infer::{expr_ty, macro_receiver, member_parts, receiver_of, written};
+use types::{constructed_type, is_inferred};
 
 // `CallSite::caller` for a call that sits outside any function
 pub const TOP_LEVEL: &str = "<top>";
@@ -69,6 +77,9 @@ pub struct Extracted {
     // edit inside one is an edit to that test, though it lands in no definition
     #[serde(default)]
     pub labels: Vec<Label>,
+    // what each type is declared to extend or implement
+    #[serde(default)]
+    pub supers: Vec<Super>,
 }
 
 enum CallKind {
@@ -107,7 +118,7 @@ const BRANCH: u16 = 1 << 9;
 const GUARD: u16 = 1 << 10;
 const DECLARATION: u16 = 1 << 11;
 
-// local declarations `bind_declaration` reads a type off, in any grammar
+// local declarations `bindings::declared` reads a type off, in any grammar
 const DECLARATION_KINDS: &[&str] = &[
     "let_declaration",       // rust
     "short_var_declaration", // go `x := ...`
@@ -185,6 +196,13 @@ impl Kinds {
     }
 }
 
+// one lexical scope's names, and the generic parameters it declares with their bounds
+#[derive(Default)]
+struct Frame {
+    vars: HashMap<String, TyExpr>,
+    bounds: Vec<(String, Ty)>,
+}
+
 // one function's measurements, taken as the walk passes through its body
 struct Measure {
     // where the definition sits in `Ctx::funcs`
@@ -220,10 +238,10 @@ struct Ctx<'a> {
     withdrawn: Vec<(usize, usize)>,
     // tests registered by title, as the walk meets them
     labels: Vec<Label>,
-    // variable name -> declared type, one frame per lexical scope. Lets a
-    // method call be attributed to its receiver's type instead of guessed at
-    // from the method name alone.
-    type_env: Vec<HashMap<String, String>>,
+    supers: Vec<Super>,
+    // what each name in scope holds, one frame per lexical scope - a function, a block, a loop, a closure. Lets a
+    // method call be attributed to its receiver's type instead of guessed at from the method name alone.
+    type_env: Vec<Frame>,
     // what a call can name in this file, each with every definition answering to it in definition order:
     // overloads and `#[cfg]` variants share a key, and a call to one of those is not a call to the first
     free_index: HashMap<String, Vec<Target>>,
@@ -257,17 +275,22 @@ impl Ctx<'_> {
             .unwrap_or_else(|| TOP_LEVEL.to_string())
     }
 
-    // declared type of a variable, searching innermost scope outwards
-    fn type_of(&self, var: &str) -> Option<String> {
-        self.type_env.iter().rev().find_map(|f| f.get(var).cloned())
+    // what a name holds, searching the innermost scope outwards
+    fn type_of(&self, var: &str) -> Option<TyExpr> {
+        self.type_env.iter().rev().find_map(|f| f.vars.get(var).cloned())
     }
 
-    fn bind(&mut self, var: String, ty: String) {
+    fn bind(&mut self, var: String, ty: TyExpr) {
         if let Some(frame) = self.type_env.last_mut() {
-            if !ty.is_empty() && !var.is_empty() {
-                frame.insert(var, ty);
+            if !var.is_empty() && var != "_" {
+                frame.vars.insert(var, ty);
             }
         }
+    }
+
+    // the bound a generic parameter in scope is declared with
+    fn bound_of(&self, param: &str) -> Option<&Ty> {
+        self.type_env.iter().rev().find_map(|f| f.bounds.iter().find(|(p, _)| p == param).map(|(_, t)| t))
     }
 
     // nearest enclosing type scope (its name and receiver token) used to
@@ -317,12 +340,13 @@ pub fn extract_with(lang: Language, src: &str, honour_skips: bool) -> Option<Ext
         imports: Vec::new(),
         types: Vec::new(),
         modules: Vec::new(),
-        type_env: vec![HashMap::new()],
+        type_env: vec![Frame::default()],
         free_index: HashMap::new(),
         method_index: HashMap::new(),
         skips: Vec::new(),
         withdrawn: Vec::new(),
         labels: Vec::new(),
+        supers: Vec::new(),
         scope_stack: Vec::new(),
         test_mod_depth: 0,
         import_depth: 0,
@@ -410,6 +434,7 @@ pub fn extract_with(lang: Language, src: &str, honour_skips: bool) -> Option<Ext
         withdrawn: ctx.withdrawn,
         constructs: ctx.constructs,
         labels: ctx.labels,
+        supers: ctx.supers,
     })
 }
 
@@ -437,7 +462,9 @@ fn visit(node: Node, ctx: &mut Ctx) {
     // gtest `TEST(..)`), and the block after a catch2 registration, named by its title
     let marked = role & FUNC != 0 && marked_test(node, kind, ctx);
     let catch_label = catch_test_label(node, kind, ctx);
-    let test_scope = test_mod || bdd_label.is_some() || marked || catch_label.is_some();
+    // anything `#[cfg(test)]` - a helper, a block inside a function, a module not called `tests`
+    let cfg_test = lang == Language::Rust && kind != "attribute_item" && rust_cfg_test(node, ctx);
+    let test_scope = test_mod || cfg_test || bdd_label.is_some() || marked || catch_label.is_some();
     if test_scope {
         ctx.test_mod_depth += 1;
     }
@@ -474,15 +501,24 @@ fn visit(node: Node, ctx: &mut Ctx) {
     // and would otherwise be swallowed by that branch
     if let Some(kind) = ctx.kinds.type_def(id) {
         if let Some(name) = type_def_name(node, ctx) {
+            let (params, fields, alias_of) = type_shape(node, ctx);
+            // a go `type Store interface { .. }`: what it asks of a type, which says nothing of it
+            let (kind, methods) = supers::go_interface(node, &params, ctx).unwrap_or((kind, Vec::new()));
             ctx.types.push(TypeDef {
                 line: pos(node).0,
                 head_line: head_line(node, ctx),
                 end_line: last_line(node),
                 name: oneline(text(name, ctx.src)),
                 kind: kind.to_string(),
+                params,
+                fields,
+                alias_of,
+                methods,
             });
         }
     }
+    let declared_supers = supers::supers(node, ctx);
+    ctx.supers.extend(declared_supers);
     // A test scope is a module the language recognises but not one the project
     // is built out of
     if role & MODULE != 0 && ctx.test_mod_depth == 0 {
@@ -501,8 +537,17 @@ fn visit(node: Node, ctx: &mut Ctx) {
             }
         }
     }
-    if role & DECLARATION != 0 {
-        bind_declaration(node, ctx);
+    // a statement's bindings take effect once it is done; a loop's, a pattern's, a closure's hold in its body
+    let pending = if role & DECLARATION != 0 { declared(node, ctx) } else { Vec::new() };
+    let mut inner = scoped(node, ctx);
+    // `self.store = Store()` in a method: a field of the type, where the type itself does not declare it
+    if let Some(field) = member_assignment(node, ctx) {
+        let own = ctx.current_type().map(|(name, _)| normalize_type(&name));
+        if let Some(def) = own.and_then(|own| ctx.types.iter_mut().rev().find(|t| t.name == own)) {
+            if !def.fields.iter().any(|f| f.name == field.name && matches!(f.ty, TyExpr::Is(_))) {
+                def.fields.push(field);
+            }
+        }
     }
 
     if let Some((name, recv)) = type_scope(node, kind, ctx) {
@@ -618,20 +663,33 @@ fn visit(node: Node, ctx: &mut Ctx) {
 
     // one type-environment frame per scope, so a `let x: T` in an inner block
     // cannot leak its binding out to the enclosing function
-    if pushed > 0 {
-        ctx.type_env.push(HashMap::new());
+    let frame = pushed > 0 || inner.is_some() || opens_frame(lang, kind);
+    if frame {
+        ctx.type_env.push(Frame::default());
         if role & FUNC != 0 {
             bind_signature(node, ctx);
         }
     }
+    let bind_all = |binds: Vec<(String, TyExpr)>, ctx: &mut Ctx| {
+        for (name, ty) in binds {
+            ctx.bind(name, ty);
+        }
+    };
+    if inner.as_ref().is_some_and(|s| s.body.is_none()) {
+        bind_all(inner.take().map(|s| s.binds).unwrap_or_default(), ctx);
+    }
 
     let mut cursor = node.walk();
     for child in node.children(&mut cursor) {
+        if inner.as_ref().is_some_and(|s| s.body == Some(child.id())) {
+            bind_all(inner.take().map(|s| s.binds).unwrap_or_default(), ctx);
+        }
         visit(child, ctx);
     }
-    if pushed > 0 {
+    if frame {
         ctx.type_env.pop();
     }
+    bind_all(pending, ctx);
     ctx.loop_depth -= usize::from(looped);
     ctx.guard_depth -= usize::from(guard);
     // the whole body has been walked - its measurements are complete

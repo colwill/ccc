@@ -70,8 +70,8 @@ pub fn exposure(root: &Path, remote: &str) -> Option<Exposure> {
         public: probe.map_or(Some(false), |u| anonymous_read(&u)),
         public_host: PUBLIC_HOSTS.iter().any(|h| lower == *h || lower.ends_with(&format!(".{h}"))),
         host,
-        allowed: config.as_ref().is_some_and(|c| c.replays.allow_public_remote),
-        sealed: config.as_ref().is_some_and(|c| c.replays.encrypt.is_some()),
+        allowed: config.as_ref().and_then(|c| c.replays.as_ref()).is_some_and(|r| r.allow_public_remote),
+        sealed: config.as_ref().and_then(|c| c.replays.as_ref()).is_some_and(|r| r.encrypt.is_some()),
     })
 }
 

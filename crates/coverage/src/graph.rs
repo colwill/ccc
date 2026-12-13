@@ -1,5 +1,5 @@
 use crate::contracts::ContractIndex;
-use crate::coverage::{self, narrow, CoverageIndex, DefId, TestRef, TestSite, Unattributed};
+use crate::coverage::{self, narrow, CoverageIndex, DefId, Receiver, TestRef, TestSite, Unattributed};
 use crate::extract::TOP_LEVEL;
 use crate::languages::Language;
 use crate::model::{FileCache, Func, FuncMetrics};
@@ -238,11 +238,14 @@ pub fn build_graph_over<'a>(
                 end_line: c.lines,
                 test_ctx: false,
                 test: false,
+                visibility: Default::default(),
                 owner: None,
                 param_types: Vec::new(),
                 // nobody wrote this frame, so it carries no measurements of its
                 // own; the calls it makes are the whole of what it contributes
                 metrics: FuncMetrics::default(),
+                is_async: false,
+                sig: None,
             },
         );
     }
@@ -328,6 +331,7 @@ pub fn build_graph_over<'a>(
     let cross: Vec<Vec<(usize, usize, Link)>> = par::map(caches.len(), |a| {
         let mut edges = Vec::new();
         let family = caches[a].language.family();
+        let typed = caches[a].language.is_typed();
         // a bare call reaches a free function: a method takes a receiver, except where a class's own methods
         // are in scope unqualified (C++, C#, Zig)
         let implicit_members = caches[a].language.implicit_member_scope();
@@ -336,15 +340,15 @@ pub fn build_graph_over<'a>(
                 continue;
             };
             let candidates = by_name.get(call.name.as_str());
-            // a receiver bound to a call's result is typed by what that call returns
-            let recv = call.recv_type.as_deref().and_then(|r| reach.receiver(a, r));
+            // the receiver's type, read through every definition the map holds - see `coverage::infer`
+            let recv = call.recv_type.as_ref().and_then(|r| reach.receiver(a, r, &call.name));
             // A bare or `self.` call to a name this file defines is the file's own, which the refs pass
             // resolved - or left unresolved, when the file's own definitions cannot say which. A qualified
             // call (`billing::parse()` beside a local `parse`) names somewhere else, and is resolved below.
             let own = call
                 .qualifier
                 .as_deref()
-                .is_none_or(|q| module_segments(q).all(|s| SELF_QUALIFIERS.contains(&s)));
+                .map_or(true, |q| module_segments(q).all(|s| SELF_QUALIFIERS.contains(&s)));
             if recv.is_none() && own && by_file_name.contains_key(&(a, call.name.as_str())) {
                 continue;
             }
@@ -358,25 +362,62 @@ pub fn build_graph_over<'a>(
                         .collect()
                 })
                 .unwrap_or_default();
-            // The receiver's declared type addresses the method exactly, which
-            // beats any name-based guess. Same-file targets count too: the
-            // `refs` pass resolves plain calls, but `local.method()` needs the
-            // local's type to know which method it means.
-            if let Some(ty) = recv {
-                match by_owner.get(&(ty, call.name.as_str())).map(|v| &v[..]) {
-                    Some([to]) => {
-                        if *to != from {
-                            edges.push((from, *to, Link::Typed));
-                        }
-                        continue;
-                    }
-                    // the type has several methods of the name - overloads: the call may be any of them
-                    Some(many) if !many.is_empty() => {
-                        edges.extend(many.iter().filter(|&&to| to != from).map(|&to| (from, to, Link::Maybe)));
-                        continue;
-                    }
-                    _ => {}
+            // a value from outside the project - a `Vec`, a `HashMap`'s entry, a dependency's client: the call
+            // leaves the project, whatever function of the project shares the method's name
+            if typed && recv == Some(Receiver::Outside) {
+                continue;
+            }
+            // The receiver's type addresses the method exactly, which beats any name-based guess. Same-file
+            // targets count too: the `refs` pass resolves plain calls, but `local.method()` needs the local's type
+            // to know which method it means. An interface from outside the project reaches the project's
+            // implementations of it, as maybes.
+            if let Some(Receiver::Project(ty) | Receiver::Implemented(ty)) = &recv {
+                let dispatch = reach.dispatch(a, ty, &call.name);
+                // a same-named type in another language is another type
+                let defined = |owners: &[String]| -> Vec<usize> {
+                    owners
+                        .iter()
+                        .flat_map(|o| by_owner.get(&(o.as_str(), call.name.as_str())).into_iter().flatten().copied())
+                        .filter(|&to| {
+                            let NodeId(b, k) = g.nodes[to];
+                            caches[b].language.family() == family && reach.may_name(caches, a, (b, k), call.test_ctx)
+                        })
+                        .collect()
+                };
+                let (runs, overrides) = (defined(&dispatch.runs), defined(&dispatch.overrides));
+                let link = match runs[..] {
+                    [_] => Link::Typed,
+                    // the type has several methods of the name - overloads, or one inherited from two: the call
+                    // may be any of them
+                    _ => Link::Maybe,
+                };
+                edges.extend(runs.iter().filter(|&&to| to != from).map(|&to| (from, to, link)));
+                // an implementation of the trait, an override in a subclass: what runs when the value is one
+                edges.extend(overrides.iter().filter(|&&to| to != from && !runs.contains(&to)).map(|&to| (from, to, Link::Maybe)));
+                if !runs.is_empty() || !overrides.is_empty() {
+                    continue;
                 }
+                // In a typed language the type says which functions the call may reach: none of its own answers
+                // (a type from outside the project, a trait's default), so no name may stand in for it
+                if typed {
+                    continue;
+                }
+            }
+            // A method of a value whose type is not known: in a typed language only that type could say what the
+            // call reaches, and no word of the value's text names a module (`parse(x).collect()`)
+            let own_instance = call.qualifier.as_deref().is_some_and(|q| SELF_QUALIFIERS.contains(&q.trim()));
+            if typed && call.on_value && !own_instance {
+                continue;
+            }
+            // a typed path, read from its root in the caller's scope - see `Reach::path_to`
+            let path = match call.qualifier.as_deref() {
+                Some(q) if typed => Some(reach.path_to(a, caches[a].language, &caches[a].modules, q)),
+                _ => None,
+            };
+            if path == Some(coverage::PathTo::Outside)
+                || (typed && call.qualifier.is_none() && reach.external[a].contains(call.name.as_str()))
+            {
+                continue;
             }
             let Some(candidates) = candidates else { continue };
             let imports_name = imported[a].get(call.name.as_str());
@@ -395,9 +436,28 @@ pub fn build_graph_over<'a>(
                     if bare && caches[b].funcs.get(k).is_some_and(|f| f.owner.is_some()) {
                         return false;
                     }
-                    let by_qualifier = qual.iter().any(|q| aliases[b].contains(*q));
+                    // never one the caller's crate is not built against, or the caller could not name
+                    if !reach.may_name(caches, a, (b, k), call.test_ctx) {
+                        return false;
+                    }
                     let by_import = imports_name.is_some_and(|s| s.contains(&b));
-                    by_qualifier || by_import || surface.contains(&b)
+                    match path {
+                        // The type a typed path ends at owns the callee, or the module it ends at holds a free
+                        // one: in a file that module names, or one the caller imports it as. A word of the path
+                        // matching some other file says nothing.
+                        Some(coverage::PathTo::Within { module, owner }) => {
+                            if caches[b].funcs.get(k).and_then(|f| f.owner.as_deref()) != owner {
+                                return false;
+                            }
+                            let placed = module.map_or(true, |m| {
+                                aliases[b].contains(m) || imported[a].get(m).is_some_and(|s| s.contains(&b))
+                            });
+                            placed || surface.contains(&b)
+                        }
+                        // `crate::f()`, `super::f()`: nothing in the path names another file
+                        Some(_) => by_import || surface.contains(&b),
+                        None => qual.iter().any(|q| aliases[b].contains(*q)) || by_import || surface.contains(&b),
+                    }
                 })
                 .collect();
             // a path that names a crate settles which of two same-named modules it means

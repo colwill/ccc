@@ -1,4 +1,4 @@
-use super::{child_of_kind, collect, named_children, quote, Cx, Def, Prober, Report, Rewrite, Source};
+use super::{child_of_kind, named_children, quote, Cx, Def, Prober, Report, Rewrite, Source};
 use anyhow::Result;
 use tree_sitter::Node;
 
@@ -23,6 +23,7 @@ impl Prober for TypeScript {
     fn rewrite(&mut self, _cx: &Cx, file: &Source) -> Result<Rewrite> {
         let mut rw = Rewrite::default();
         if file.rel.ends_with(".d.ts") || file.rel.ends_with(".d.mts") || file.rel.ends_with(".d.cts") {
+            rw.left = true;
             return Ok(rw);
         }
         let tests = file.test || file.imports.iter().any(|i| TEST_MODULES.contains(&i.module.as_str()));
@@ -37,14 +38,16 @@ impl Prober for TypeScript {
             }
         }
         if tests {
-            collect(file.root(), &mut |n| {
+            file.each(&mut |n| {
                 if n.kind() == "call_expression" && wrap_test(file, n, &mut rw) {
                     rw.fixtures += 1;
                 }
             });
         }
         if !rw.edits.is_empty() {
-            rw.edits.insert(import_at(file), format!("import * as __ccc from {}; ", quote(PACKAGE)));
+            let at = import_at(file);
+            rw.edits.insert(at, format!("import * as __ccc from {}; ", quote(PACKAGE)));
+            rw.header = Some(at);
         }
         Ok(rw)
     }

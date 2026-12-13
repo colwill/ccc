@@ -11,6 +11,7 @@ mod detect;
 mod edges;
 mod init;
 mod manifests;
+mod minimal;
 mod report;
 mod resolve;
 mod services;
@@ -18,7 +19,7 @@ mod services;
 pub use branch::{deps_report, prepare, Prepared};
 pub use detect::{detect, Kind, Layout, Plan, Relative, Unit};
 pub use init::init_config;
-pub use manifests::{manifest_files, manifest_identities, manifest_identity, ManifestFile};
+pub use manifests::{cargo_deps, crate_deps, manifest_files, manifest_identities, manifest_identity, reach_through, ManifestFile};
 pub use report::assemble;
 pub use resolve::qualifier_names_service;
 pub use services::{assign, build_matchers};
@@ -193,6 +194,54 @@ pub struct TestedBySite {
     pub owner: Option<String>,
 }
 
+// The fewest tests that between them run every changed function a test is known to reach: each `direct` or
+// `reachable` one. A changed test is not in the question - it is the coverage - and neither is a change only an
+// uncertain call or test code naming no test reaches: nothing is known to run those.
+#[derive(Debug, Serialize, Clone, Default)]
+pub struct MinimalTests {
+    // the test running the most changes first
+    pub tests: Vec<MinimalTest>,
+    // no quicker set runs them all - false where the search for one stopped early and a greedy set stands in
+    pub exact: bool,
+    // the changed functions they run between them
+    pub functions: usize,
+    // the changed functions that are not tests: what `functions` is a share of
+    pub changed: usize,
+    // the tests tied to at least one of those: what running every test the change triggers means
+    pub candidates: usize,
+    // what runs exactly these tests, one command per runner and project - `command` null, with a `reason`,
+    // where no runner selects them by name
+    pub commands: Vec<serde_json::Value>,
+}
+
+#[derive(Debug, Serialize, Clone)]
+pub struct MinimalTest {
+    pub test: String,
+    pub file: String,
+    pub line: usize,
+    pub language: String,
+    // the test class it is in, which a runner wants in its id
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub owner: Option<String>,
+    // unit | contract | interop | integration | smoke | load - the order running one costs more in
+    pub kind: &'static str,
+    // what says so: `recorded` when a recorded run names the test, else `path`, read off where it lives
+    pub kind_from: &'static str,
+    // the longest a recorded run took to run it
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<u64>,
+    // the changed functions it runs, in report order
+    pub runs: Vec<RanFunction>,
+}
+
+// a changed function, addressed as `changed_functions` addresses it
+#[derive(Debug, Serialize, Clone)]
+pub struct RanFunction {
+    pub file: String,
+    pub function: String,
+    pub lines: [usize; 2],
+}
+
 #[derive(Debug, Serialize, Clone)]
 pub struct EdgeSymbol {
     pub symbol: String,
@@ -236,7 +285,8 @@ pub struct UnresolvedCall {
     pub file: String,
     pub line: usize,
     pub from: String,
-    // ambiguous | no-evidence
+    // ambiguous | no-evidence | unreachable (a crate the caller's is not built against, or a definition it
+    // could not name) | dispatch (a call through an interface, whose implementations these services hold)
     pub reason: String,
     pub candidates: Vec<String>,
 }
@@ -302,6 +352,8 @@ pub struct ChangesReport {
     pub services_to_test: Vec<String>,
     pub impact: Vec<Impact>,
     pub untested: Vec<ChangedFunction>,
+    // the fewest tests that between them run every changed function a test is known to reach
+    pub minimal_tests: MinimalTests,
     pub unassigned_files: Vec<String>,
     // calls that matched a definition in another service but carried no
     // evidence naming it; surfaced so a missing edge can be explained

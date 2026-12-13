@@ -1,4 +1,4 @@
-use super::{collect, dir_of, mapped, named_children, quote, relative, Cx, Prober, Report, Rewrite, Source, RUNTIME_DIR};
+use super::{dir_of, mapped, named_children, quote, relative, Cx, Prober, Report, Rewrite, Source, RUNTIME_DIR};
 use anyhow::{bail, Result};
 use tree_sitter::{Node, Parser};
 
@@ -85,10 +85,12 @@ impl Prober for Rust {
         let mut rw = Rewrite::default();
         let pkg = &self.packages[p];
         if pkg.skip.is_some() {
+            rw.left = true;
             return Ok(rw);
         }
         let inside = file.rel.strip_prefix(&format!("{}/", pkg.dir)).unwrap_or(&file.rel);
         if inside == "build.rs" {
+            rw.left = true;
             return Ok(rw);
         }
         // integration tests and benches are test code - their tests are fixtures and nothing else in them counts
@@ -111,7 +113,7 @@ impl Prober for Rust {
             }
         }
         let mut tower_used = false;
-        collect(file.root(), &mut |n| {
+        file.each(&mut |n| {
             if n.kind() == "call_expression" {
                 if let Some(tower) = wrap_call(file, n, pkg, &mut rw) {
                     rw.wrapped += 1;

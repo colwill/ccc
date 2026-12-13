@@ -7,7 +7,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::time::Instant;
 
-mod commands;
 mod complexity;
 mod flame;
 mod hot;
@@ -48,7 +47,6 @@ const MAX_TARGETS: usize = 60;
 const MAX_COMPLEXITY_ROWS: usize = 2000;
 
 // The branch's change set against `base`, working tree included: an uncommitted edit has to count.
-// ccc:skip
 // what the change set is asked for: the working tree against `base`, with the request behind each change
 fn change_opts(base: Option<&str>) -> changes::ChangesOptions {
     changes::ChangesOptions {
@@ -72,6 +70,16 @@ pub fn analyse(root: &Path, root_label: &str, base: Option<&str>) -> anyhow::Res
     Ok(report)
 }
 
+// The call graph of the project at `root`, read through its manifests as the reports read it: a crate path
+// resolves, and no call lands in a crate its own is not built against
+pub fn build_graph_at<'a>(root: &Path, caches: &'a [FileCache], contracts: &ContractIndex) -> Graph<'a> {
+    let reach = changes::reach_through(caches, &changes::manifest_files(root));
+    let g = build_graph_over(caches, contracts, &reach);
+    // the tables are large, and nothing reads them from here on
+    std::thread::spawn(move || drop(reach));
+    g
+}
+
 // Build the whole insights payload for a parsed map.
 pub fn insights(
     caches: &[FileCache],
@@ -83,8 +91,9 @@ pub fn insights(
 ) -> Value {
     let started = Instant::now();
     let contracts = ContractIndex::for_root(root, caches);
-    // each manifest's identity and directory: what `mycrate::parse` and `crate::parse` resolve through
-    let projects = changes::manifest_identities(root);
+    // each manifest's identity and directory, and each crate's dependencies: what `mycrate::parse` and
+    // `crate::parse` resolve through, and which crates a call may land in at all
+    let manifests = changes::manifest_files(root);
     let change_opts = change_opts(base);
     // The graph, the coverage relation and the git half of the change set read
     // nothing of each other's, so they are built side by side. The coverage
@@ -96,7 +105,7 @@ pub fn insights(
         let prepared = s.spawn(|| changes::prepare(root, &change_opts));
         let observed = s.spawn(|| crate::observed::load(root, &sources, caches));
         // what qualifiers name and what each file imports, built once for the graph and coverage alike
-        let reach = coverage::Reach::of(caches, &projects);
+        let reach = changes::reach_through(caches, &manifests);
         let (g, cov) = std::thread::scope(|inner| {
             let cov = inner.spawn(|| coverage::build_over(caches, &contracts, &reach));
             (build_graph_over(caches, &contracts, &reach), joined(cov))

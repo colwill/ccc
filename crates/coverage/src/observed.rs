@@ -20,8 +20,6 @@ const FETCH_TTL: Duration = Duration::from_secs(600);
 const MAX_RECORD_BYTES: u64 = 512 * 1024 * 1024;
 // what a fixture with no recorded duration is taken to cost
 const DEFAULT_MS: u64 = 1000;
-// search steps the exact cover may take before the greedy one stands in
-const EXACT_BUDGET: usize = 200_000;
 // malformed lines named in the report - the rest are only counted
 const MAX_ERRORS: usize = 20;
 
@@ -62,6 +60,48 @@ impl Kind {
         }
     }
 
+    // The kind a test's path says it is - its own name first, then its directories innermost out, and a unit
+    // test where neither names one. Rust keeps a crate's integration tests in the `tests/` directory beside its
+    // `src/`; a `tests` module inside `src/` is the crate's own unit tests.
+    pub fn of_path(path: &str, rust: bool) -> Kind {
+        let lower = path.to_ascii_lowercase();
+        let parts: Vec<&str> = lower.split('/').collect();
+        let (dirs, file) = parts.split_at(parts.len() - 1);
+        for word in file[0].split(['.', '_', '-']) {
+            let kind = match word {
+                "contract" | "contracts" | "pact" => Kind::Contract,
+                "interop" => Kind::Interop,
+                "integration" | "e2e" => Kind::Integration,
+                "smoke" => Kind::Smoke,
+                _ => continue,
+            };
+            return kind;
+        }
+        for dir in dirs.iter().rev() {
+            if *dir == "it" {
+                return Kind::Integration;
+            }
+            for word in dir.split(['.', '_', '-']) {
+                let kind = match word {
+                    "contract" | "contracts" | "pact" | "pacts" => Kind::Contract,
+                    "interop" => Kind::Interop,
+                    "smoke" => Kind::Smoke,
+                    "load" | "perf" | "performance" | "stress" | "soak" | "benchmark" | "benchmarks" | "bench"
+                    | "benches" => Kind::Load,
+                    "integration" | "integrations" | "e2e" | "end2end" | "acceptance" | "functional" => {
+                        Kind::Integration
+                    }
+                    _ => continue,
+                };
+                return kind;
+            }
+        }
+        if rust && dirs.iter().take_while(|d| **d != "src").any(|d| *d == "tests") {
+            return Kind::Integration;
+        }
+        Kind::Unit
+    }
+
     // how much dearer a run of this kind is than a unit test of the same length
     fn weight(self) -> u64 {
         match self {
@@ -73,6 +113,12 @@ impl Kind {
             Kind::Load => 6,
         }
     }
+}
+
+// What one run of a test costs: how long it runs - `DEFAULT_MS` where nothing recorded that - weighted by its
+// kind, so of tests that run as long a unit test is the quickest. `ccc changes` prices its tests by this too.
+pub fn run_cost(kind: Kind, duration_ms: Option<u64>) -> u64 {
+    duration_ms.unwrap_or(DEFAULT_MS).max(1).saturating_mul(kind.weight())
 }
 
 // one place records are read from, as `.ccc/map.json` names it
@@ -159,7 +205,7 @@ pub struct Fixture {
 impl Fixture {
     // what running it costs - its length weighted by its kind
     pub fn cost(&self) -> u64 {
-        self.duration_ms.unwrap_or(DEFAULT_MS).max(1) * self.kind.weight()
+        run_cost(self.kind, self.duration_ms)
     }
 
     // the fixture as a test a runner can select
@@ -246,86 +292,11 @@ impl Observed {
             .map(|c| (0..universe.len()).filter(|&u| universe[u].contains(c)).collect())
             .collect();
         let costs: Vec<u64> = candidates.iter().map(|&c| self.fixtures[c].cost()).collect();
-        let exact = (universe.len() <= 128).then(|| exact_cover(&covers, &costs, universe.len())).flatten();
-        let found = exact.is_some();
-        let picked = exact.unwrap_or_else(|| greedy_cover(&covers, &costs, universe.len()));
-        let mut chosen: Vec<usize> = picked.into_iter().map(|p| candidates[p]).collect();
-        chosen.sort_unstable();
-        Selection { cost: self.cost_of(&chosen), fixtures: chosen, exact: found }
+        // the search `ccc changes` picks its fewest tests with, priced here by what each fixture costs to run
+        let cover = crate::cover::cheapest(&covers, &costs, universe.len());
+        let chosen: Vec<usize> = cover.picked.into_iter().map(|p| candidates[p]).collect();
+        Selection { cost: self.cost_of(&chosen), fixtures: chosen, exact: cover.exact }
     }
-}
-
-// the cheapest cover, branching on the first element left uncovered - `None` past the step budget
-fn exact_cover(covers: &[BTreeSet<usize>], costs: &[u64], size: usize) -> Option<Vec<usize>> {
-    struct Search<'a> {
-        masks: &'a [u128],
-        costs: &'a [u64],
-        by_elem: &'a [Vec<usize>],
-        full: u128,
-        best: Option<(u64, Vec<usize>)>,
-        steps: usize,
-    }
-    // false once the budget runs out
-    fn go(s: &mut Search, covered: u128, cost: u64, chosen: &mut Vec<usize>) -> bool {
-        s.steps += 1;
-        if s.steps > EXACT_BUDGET {
-            return false;
-        }
-        if s.best.as_ref().is_some_and(|(best, _)| cost >= *best) {
-            return true;
-        }
-        if covered == s.full {
-            s.best = Some((cost, chosen.clone()));
-            return true;
-        }
-        let first = (!covered & s.full).trailing_zeros() as usize;
-        let (by_elem, masks, costs) = (s.by_elem, s.masks, s.costs);
-        for &c in &by_elem[first] {
-            chosen.push(c);
-            let finished = go(s, covered | masks[c], cost + costs[c], chosen);
-            chosen.pop();
-            if !finished {
-                return false;
-            }
-        }
-        true
-    }
-    let masks: Vec<u128> = covers.iter().map(|c| c.iter().fold(0u128, |m, &u| m | 1 << u)).collect();
-    let mut by_elem: Vec<Vec<usize>> = vec![Vec::new(); size];
-    for (c, cover) in covers.iter().enumerate() {
-        for &u in cover {
-            by_elem[u].push(c);
-        }
-    }
-    // cheapest first, so the first cover found is already a tight bound
-    for list in &mut by_elem {
-        list.sort_by_key(|&c| (costs[c], c));
-    }
-    let full = if size == 128 { u128::MAX } else { (1u128 << size) - 1 };
-    let mut search = Search { masks: &masks, costs, by_elem: &by_elem, full, best: None, steps: 0 };
-    let finished = go(&mut search, 0, 0, &mut Vec::new());
-    finished.then(|| search.best.map(|(_, chosen)| chosen).unwrap_or_default())
-}
-
-// a cover built by taking whichever candidate buys the most uncovered elements per unit of cost - the wider one on a tie
-fn greedy_cover(covers: &[BTreeSet<usize>], costs: &[u64], size: usize) -> Vec<usize> {
-    let mut left: BTreeSet<usize> = (0..size).collect();
-    let mut picked = Vec::new();
-    while !left.is_empty() {
-        let best = (0..covers.len())
-            .map(|c| (c, covers[c].intersection(&left).count()))
-            .filter(|&(_, gain)| gain > 0)
-            .max_by(|&(a, ga), &(b, gb)| {
-                (ga as u128 * costs[b] as u128)
-                    .cmp(&(gb as u128 * costs[a] as u128))
-                    .then(ga.cmp(&gb))
-                    .then(b.cmp(&a))
-            });
-        let Some((c, _)) = best else { break };
-        left.retain(|u| !covers[c].contains(u));
-        picked.push(c);
-    }
-    picked
 }
 
 // every record the project's sources hold, tied to the map's definitions
@@ -831,16 +802,5 @@ mod tests {
         assert!(minimal.exact);
         assert_eq!(names(&o, &minimal), vec!["TestFee", "TestCharge"]);
         assert_eq!(minimal.cost, 50 + 400 * 2);
-    }
-
-    #[test]
-    fn the_greedy_cover_still_covers_everything() {
-        // three elements - one candidate covers two cheaply, the rest one each
-        let covers: Vec<BTreeSet<usize>> = vec![BTreeSet::from([0, 1]), BTreeSet::from([1]), BTreeSet::from([2])];
-        let picked = greedy_cover(&covers, &[2, 1, 5], 3);
-        let covered: BTreeSet<usize> = picked.iter().flat_map(|&c| covers[c].iter().copied()).collect();
-        assert_eq!(covered, BTreeSet::from([0, 1, 2]));
-        assert_eq!(picked, vec![0, 2]);
-        assert_eq!(exact_cover(&covers, &[2, 1, 5], 3), Some(vec![0, 2]));
     }
 }

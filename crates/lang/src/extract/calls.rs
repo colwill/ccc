@@ -39,14 +39,51 @@ pub(super) fn loose_call(node: Node, ctx: &Ctx) -> Option<CallSite> {
         let q = parent.named_child(0)?;
         (q.id() != node.id()).then(|| oneline(text(q, ctx.src)))
     });
+    let on_value = through_value(callee, qualifier.as_deref(), ctx);
     Some(CallSite {
         caller: ctx.caller(),
         line: pos(callee).0,
         name,
-        recv_type: receiver_type(callee, qualifier.as_deref(), ctx),
+        recv_type: receiver_of(callee, ctx),
+        on_value,
         qualifier,
         test_ctx: ctx.test_mod_depth > 0,
     })
+}
+
+// Is the callee a member of a value rather than a name a path reaches? Rust and C/C++ say so in the grammar:
+// `a.b()` and `a->b()` are field accesses, `a::b()` a path. Elsewhere `a.b()` may name a package, a namespace
+// or a type as much as a value, so it is a value where the qualifier reads as one - see `value_qualifier`.
+fn through_value(callee: Node, qualifier: Option<&str>, ctx: &Ctx) -> bool {
+    let Some(q) = qualifier else { return false };
+    // `x.collect::<Vec<_>>()` / `foo<T>()`: the generic wraps the callee it applies to
+    let mut core = callee;
+    while matches!(core.kind(), "generic_function" | "template_function") {
+        match core.child_by_field_name("function").or_else(|| core.child_by_field_name("name")) {
+            Some(f) => core = f,
+            None => break,
+        }
+    }
+    if matches!(ctx.lang, Language::Rust | Language::C | Language::Cpp) {
+        return core.kind() == "field_expression";
+    }
+    value_qualifier(q, ctx)
+}
+
+// A qualifier that holds a value, not a path: anything but names joined by `.` or `::` (`make().b()`,
+// `xs[0].b()`, `"a".b()`), a name the scope binds (a local, a parameter, a receiver), or a member of the
+// caller's own instance (`this.client`). `this` / `self` alone is the caller's own type, read as such.
+fn value_qualifier(q: &str, ctx: &Ctx) -> bool {
+    let plain = !q.is_empty() && q.chars().all(|c| c.is_alphanumeric() || matches!(c, '_' | '$' | '.' | ':'));
+    if !plain {
+        return true;
+    }
+    let mut segs = q.split(['.', ':']).filter(|s| !s.is_empty());
+    let root = segs.next().unwrap_or("");
+    match root {
+        "self" | "this" | "Self" | "cls" => segs.next().is_some(),
+        _ => ctx.type_of(root).is_some(),
+    }
 }
 
 // A value built from a named type: `field` names the type, or the first child
@@ -64,6 +101,7 @@ pub(super) fn construct_site(node: Node, field: &str, ctx: &Ctx) -> Option<CallS
         name,
         qualifier,
         recv_type: None,
+        on_value: false,
         test_ctx: ctx.test_mod_depth > 0,
     })
 }
@@ -117,6 +155,7 @@ pub(super) fn maybe_use(node: Node, ctx: &mut Ctx) {
         name,
         // a use is a value/type reference, not a call through a receiver
         recv_type: None,
+        on_value: false,
         qualifier,
         test_ctx: ctx.test_mod_depth > 0,
     });
@@ -144,6 +183,10 @@ pub(super) fn scan_macro_tokens(node: Node, ctx: &mut Ctx) {
                     if matches!(sep.kind(), "::" | ".")
                         && matches!(q.kind(), "identifier" | "crate" | "self" | "super") =>
                 {
+                    // each name with the separator written after it, so `a.b` stays a field and `a::b` a path
+                    if !parts.is_empty() {
+                        parts.push(sep.kind().to_string());
+                    }
                     parts.push(text(q, ctx.src).to_string());
                     j -= 2;
                 }
@@ -154,15 +197,19 @@ pub(super) fn scan_macro_tokens(node: Node, ctx: &mut Ctx) {
         let qualifier = if parts.is_empty() {
             None
         } else {
-            Some(parts.join("::"))
+            Some(parts.concat())
         };
+        // a name right after `.` is a method on whatever stands before it - a value, however little of it
+        // the walk above could follow (`parse(x).total()` walks back over nothing)
+        let on_value = i >= 1 && node.child(i - 1).is_some_and(|sep| sep.kind() == ".");
         ctx.loose_calls.push(CallSite {
             caller: ctx.caller(),
             line: pos(id).0,
             name: oneline(text(id, ctx.src)),
             // the call's place is approximated, its receiver is not: `assert_eq!(fees.total(), 3)` is a call
             // on whatever `fees` is bound to, just as it would be outside the macro
-            recv_type: qualifier.as_deref().and_then(|q| qualifier_type(q, ctx)),
+            recv_type: macro_receiver(node, i, ctx),
+            on_value,
             qualifier,
             test_ctx: ctx.test_mod_depth > 0,
         });

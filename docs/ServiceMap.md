@@ -69,6 +69,7 @@ Every key is optional.
   },
   "contracts": ["../protos/**/*.proto"],
   "observed": [".ccc/observed/"],
+  "exclude": ["scripts", "**/*.gen.go"],
   "replays": { "encrypt": { "project": "prj_..." } }
 }
 ```
@@ -79,7 +80,8 @@ Every key is optional.
 | `relatives` | name → list of service names | Dependencies the code can't show: HTTP, queues, end-to-end suites. |
 | `contracts` | list of paths or globs | `.proto` schemas kept outside the project. |
 | `observed` | list of sources | Where recorded test runs are read from. |
-| `replays` | object | What agent replays may do. |
+| `exclude` | list of path patterns | Files ccc leaves out, even when git tracks them. |
+| `replays` | object | Whether agent replays are recorded, and what they may do. |
 
 ### `services`
 
@@ -133,7 +135,18 @@ Where recorded test runs (`ccc-observed/1` records) are read from: files, direct
 
 [Observed coverage](CLI.md#observed-coverage) covers the record format and what records change.
 
+### `exclude`
+
+Paths ccc leaves out of the map and every report built on it, even when git tracks them: release scripts, generated code, a demo app. Patterns read as [`services`](#services) patterns do, so `scripts` is the directory and everything under it, and `**/*.gen.go` is every generated Go file.
+
+- An excluded file isn't mapped, so `find`, `references` and the rest never answer from it. `ccc scan` lists each one under what it skipped, as `excluded by .ccc/map.json`.
+- A change to an excluded file isn't a change `ccc changes` counts: it's not in `changed_files`, its functions aren't changed or deleted, and it puts no service under test. Metrics defined in it aren't read either.
+- The credential and dependency checks still read excluded files. A secret or a vulnerable lockfile is one wherever it sits.
+- Dotfiles and dot directories (`.scripts`, `.github`) are already left out, so they need no entry.
+
 ### `replays`
+
+Replays are recorded only in a project whose map has this key: without it nothing is recorded, whoever ran `ccc replay enable`. `"replays": {}` turns recording on with every default below.
 
 | Key | Default | What it does |
 |---|---|---|
@@ -150,7 +163,7 @@ These live in the map, not in one machine's settings, so every teammate's ccc fo
 
    | `via` | The evidence |
    |---|---|
-   | `receiver-type` | the receiver's declared type defines the method |
+   | `receiver-type` | the receiver's type, declared or inferred, defines the method or inherits it from a trait or base class |
    | `rpc` | a `.proto` rpc ties the caller to its handler |
    | `qualifier` | the qualifier names the target's package, module, type or service (`money.Round`) |
    | `project` | the qualifier or import names a project a manifest declares: `module` in `go.mod`, `[package] name` in `Cargo.toml`, `name` in `package.json` |
@@ -161,7 +174,7 @@ These live in the map, not in one machine's settings, so every teammate's ccc fo
    `relatives` then adds the declared edges.
 3. **Impact.** `services_to_test` is the changed services plus every service that depends on one of them, directly or through others. Each one appears in `impact` with a `reason` (`changed` or `dependency`) and a `path`: the shortest chain from a changed service.
 
-A call that crosses services with no evidence, or with evidence for more than one target, doesn't become an edge. It's listed in `unresolved_calls` with its `reason` (`no-evidence` or `ambiguous`) and its `candidates`. A dependency ccc didn't find is a service that should be tested and won't be, so read `unresolved_calls` when you set up a map.
+A call that crosses services with no evidence, or with evidence for more than one target, doesn't become an edge. Neither does a call whose only target the caller couldn't name: a Rust crate its own crate isn't built against (its `[dependencies]` and theirs, plus `[dev-dependencies]` for test code), a function the other crate doesn't make `pub`, or test-only code. It's listed in `unresolved_calls` with its `reason` (`no-evidence`, `ambiguous` or `unreachable`) and its `candidates`. A call through an interface or trait that declares no method of its own to run, such as a Go interface or Go's `error`, is listed as `dispatch`, with the services that hold an implementation as its `candidates`. The value decides which implementation runs, so the call doesn't become an edge. A dependency ccc didn't find is a service that should be tested and won't be, so read `unresolved_calls` when you set up a map.
 
 An import that names a file or directory in the project outranks everything above except the receiver's type. ccc follows three kinds: a Go import path under a `module` a `go.mod` in the project declares, a relative import in TypeScript or JavaScript (`./store`, `../billing/store`), and a relative import in Python (`from .store import get`, `from . import store`). The call is tied to the service that owns what the import lands on. If that is the caller's own service, it makes no edge even when another service defines the same name. A Go import outside every module (the standard library or a dependency) is external and makes no edge either.
 

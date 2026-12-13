@@ -96,6 +96,23 @@ pub fn consent(root: &Path) -> Consent {
     }
 }
 
+// Whether this project records replays at all: only where `.ccc/map.json` has a `replays` key - the project's
+// yes, given where the whole team sees it. Each person still says yes for themselves (`consent`); without the
+// key nobody's yes records anything. `Err` says why not, and what turns it on.
+pub fn project_records(root: &Path) -> Result<(), String> {
+    let config = crate::config::ChangesConfig::load(root)
+        .map_err(|e| format!(".ccc/map.json could not be read ({e:#}), so no replay is recorded until it can be"))?;
+    match (config.replays.is_some(), crate::config::ChangesConfig::path(root).is_some()) {
+        (true, _) => Ok(()),
+        (false, true) => Err("this project's .ccc/map.json has no `replays` key, so it records no replays - \
+                              `\"replays\": {}` there turns recording on"
+            .to_string()),
+        (false, false) => Err("this project has no .ccc/map.json, so it records no replays - one with \
+                               `\"replays\": {}` turns recording on"
+            .to_string()),
+    }
+}
+
 // Recording turned on or off for this repository; it never widens where replays may go:
 // a remote anyone can read gets none unless `.ccc/map.json` allows it.
 pub fn set_consent(root: &Path, on: bool) -> Result<Hook> {
@@ -119,9 +136,15 @@ pub fn status(root: &Path) -> Value {
         Ok(None) => Value::Null,
         Err(why) => json!({ "error": why.to_string() }),
     };
+    // whether the project records replays at all - its map.json's `replays` key - whatever anyone here said
+    let project = match project_records(root) {
+        Ok(()) => json!({ "records": true }),
+        Err(why) => json!({ "records": false, "why": why }),
+    };
     json!({
         "repo": repo,
         "consent": consent(root),
+        "project": project,
         "exposure": if repo { exposure_here(root) } else { None },
         "encrypt": encrypt,
     })
@@ -132,12 +155,17 @@ pub fn explain(root: &Path) -> String {
     if !is_repo(root) {
         return "ccc: not a git repository - there is nothing to keep a replay beside".into();
     }
-    let on = consent(root) == Consent::On;
+    let project = project_records(root);
+    let on = consent(root) == Consent::On && project.is_ok();
     let mut out = match consent(root) {
-        Consent::On => "ccc: session recording is on - each branch pushed saves its replay to refs/ccc/replay/<branch>, beside it".to_string(),
+        Consent::On if project.is_ok() => "ccc: session recording is on - each branch pushed saves its replay to refs/ccc/replay/<branch>, beside it".to_string(),
+        Consent::On => "ccc: session recording is turned on here, but this project records no replays".to_string(),
         Consent::Off => "ccc: session recording is off for this repository - `ccc replay enable` turns it on".to_string(),
         Consent::Unasked => "ccc: session recording has not been turned on for this repository - `ccc replay enable` turns it on".to_string(),
     };
+    if let Err(why) = &project {
+        out.push_str(&format!("\nccc: {why}"));
+    }
     if let Some(e) = exposure_here(root) {
         let line = match (e.public, e.withheld()) {
             (_, Some(why)) => why,

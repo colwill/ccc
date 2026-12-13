@@ -13,13 +13,18 @@ pub(super) fn extract_func(node: Node, ctx: &Ctx) -> Option<Func> {
         params: count_params(node, ctx),
         ..FuncMetrics::default()
     };
-    let owner = func_owner(node, ctx).map(|(t, _)| normalize_type(&t));
+    let owner = func_owner(node, ctx).map(|(t, _)| owner_name(&t, ctx.lang));
+    let visibility = visibility(node, &name, owner.is_some(), ctx);
     let param_types = param_pairs(node, ctx)
         .into_iter()
         .filter_map(|(_, t)| t)
         .map(|t| normalize_type(&t))
         .filter(|t| !t.is_empty())
         .collect();
+    // a go method: what it takes and hands back decides which interfaces its type satisfies
+    let sig = (ctx.lang == Language::Go && node.kind() == "method_declaration")
+        .then(|| super::supers::go_sig(node, &super::supers::receiver_params(node, ctx), ctx))
+        .flatten();
     Some(Func {
         line,
         col,
@@ -33,10 +38,68 @@ pub(super) fn extract_func(node: Node, ctx: &Ctx) -> Option<Func> {
         test_ctx: ctx.test_mod_depth > 0,
         // set by the walk, which reads the language's test marks before it gets here
         test: false,
+        visibility,
         owner,
         param_types,
         metrics,
+        is_async: writes_payload_of_async(node, ctx),
+        sig,
     })
+}
+
+// The type a method is defined on, by the name a call through it addresses: `impl Summary for Vec<Fee>` is
+// `Vec`'s, and a C# extension `this List<Fee>` is `List`'s - not `Fee`'s, as a use of the type reads it
+pub(super) fn owner_name(raw: &str, lang: Language) -> String {
+    crate::ty::Ty::parse(raw, lang)
+        .map(|t| t.name)
+        .filter(|n| !n.is_empty() && !matches!(n.as_str(), "[]" | "()" | "fn"))
+        .unwrap_or_else(|| normalize_type(raw))
+}
+
+// An `async fn` / `async def`, whose written return type is what awaiting the call gives - not what the call
+// itself hands back
+fn writes_payload_of_async(node: Node, ctx: &Ctx) -> bool {
+    if !matches!(ctx.lang, Language::Rust | Language::Python) {
+        return false;
+    }
+    let mut cursor = node.walk();
+    let found = node.children(&mut cursor).any(|c| {
+        c.kind() == "async" || (c.kind() == "function_modifiers" && text(c, ctx.src).split_whitespace().any(|w| w == "async"))
+    });
+    found
+}
+
+// How far the definition can be named from, as it says itself - see `Visibility`. Only what it shows for
+// certain narrows it: a rust function without a bare `pub` (one in a trait, or an impl of one, is as visible as
+// the trait), a go name that is not capitalised, a C or C++ `static` function no class holds.
+fn visibility(node: Node, name: &str, method: bool, ctx: &Ctx) -> Visibility {
+    match ctx.lang {
+        Language::Rust => {
+            let block = node.parent().filter(|p| p.kind() == "declaration_list").and_then(|p| p.parent());
+            let of_trait = block.is_some_and(|b| {
+                b.kind() == "trait_item" || (b.kind() == "impl_item" && b.child_by_field_name("trait").is_some())
+            });
+            let public = first_child_of_kind(node, "visibility_modifier").is_some_and(|v| text(v, ctx.src).trim() == "pub");
+            if of_trait || public {
+                Visibility::Open
+            } else {
+                Visibility::Crate
+            }
+        }
+        Language::Go if !name.starts_with(char::is_uppercase) => Visibility::Package,
+        Language::C | Language::Cpp if !method && ctx.current_type().is_none() => {
+            let mut cursor = node.walk();
+            let local = node
+                .children(&mut cursor)
+                .any(|c| c.kind() == "storage_class_specifier" && text(c, ctx.src).trim() == "static");
+            if local {
+                Visibility::File
+            } else {
+                Visibility::Open
+            }
+        }
+        _ => Visibility::Open,
+    }
 }
 
 // (parameter name, declared type) for each parameter of a definition. Either side may be absent:

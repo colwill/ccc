@@ -23,8 +23,5 @@
     "relatives": {
         "coverage": ["probes"],
         "extension": ["server"]
-    },
-    "replays": {
-        "encrypt": { "project": "prj_e5geythlcp4qjlr4tcrn" }
     }
 }
