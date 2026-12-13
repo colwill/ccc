@@ -366,6 +366,8 @@ In the copy:
 
 Probes go in on the line they belong to, so the copy keeps every line number. Python is the exception, for a function that opens with a block statement. [Instrumentation.md](Instrumentation.md#instrumenting-a-project) lists what each language covers.
 
+A function with syntax the parser cannot read gets no probe, and the rest of its file is probed as usual. The report lists each such function under `left as they were`, with the line and column where the parser gave up and the text it stopped at. `--format json` lists the same spots under `unreadable`. If the unreadable text sits on or above the line where the runtime's import goes, the whole file is left as it was. Pass `--strict` to make a recording job fail rather than record less.
+
 The probes record nothing until `CCC_OBSERVED_DIR` names a directory. `CCC_SERVICE` names the process in its records, `CCC_RUN` names the run, and `CCC_COMMIT` overrides the commit the copy was made from.
 
 | Option | Default | What it does |
@@ -376,6 +378,7 @@ The probes record nothing until `CCC_OBSERVED_DIR` names a directory. `CCC_SERVI
 | `--kind GLOB=KIND` | from the path | The fixture kind of the tests a glob matches: `unit`, `contract`, `interop`, `integration`, `smoke` or `load`. Repeatable, and the first match wins. Without one, the kind comes from the test file's name, then its directories, innermost first. |
 | `--root DIR` | the nearest `.ccc` or `.git` above `PATH` | The directory record paths are relative to. Records match the map only when this is the directory ccc runs in. |
 | `--force` | off | Write into an `--out` that already holds files. |
+| `--strict` | off | Exit 1 when the parser could not read code a probe would have gone into. |
 | `--format FMT` | `text` | `json` prints the report as one object. |
 
 ## ccc deps

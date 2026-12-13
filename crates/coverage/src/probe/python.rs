@@ -31,6 +31,7 @@ impl Prober for Python {
     fn rewrite(&mut self, _cx: &Cx, file: &Source) -> Result<Rewrite> {
         let mut rw = Rewrite::default();
         if file.rel.ends_with(".pyi") {
+            rw.left = true;
             return Ok(rw);
         }
         let tests = file.test || file.rel.rsplit('/').next() == Some("conftest.py");
@@ -109,12 +110,14 @@ fn place_import(file: &Source, import: &str, rw: &mut Rewrite) {
         }
         break;
     }
-    match (header, statements.first()) {
-        (Some(end), _) => rw.edits.insert(end, format!("; {import}")),
-        (None, Some(first)) if COMPOUND.contains(&first.kind()) => rw.edits.insert(first.start_byte(), format!("{import}\n")),
-        (None, Some(first)) => rw.edits.insert(first.start_byte(), format!("{import}; ")),
-        (None, None) => rw.edits.insert(0, format!("{import}\n")),
-    }
+    let (at, text) = match (header, statements.first()) {
+        (Some(end), _) => (end, format!("; {import}")),
+        (None, Some(first)) if COMPOUND.contains(&first.kind()) => (first.start_byte(), format!("{import}\n")),
+        (None, Some(first)) => (first.start_byte(), format!("{import}; ")),
+        (None, None) => (0, format!("{import}\n")),
+    };
+    rw.edits.insert(at, text);
+    rw.header = Some(at);
 }
 
 #[cfg(test)]

@@ -89,7 +89,7 @@ What goes into the copy, by language:
 
 | Language | Counts its runs | Names itself a fixture | Takes the fixture in | Sends the fixture out | Hands it to other threads |
 |---|---|---|---|---|---|
-| Go | every function and method except `init` | `TestXxx(t *testing.T)`, with its subtests | `net/http` servers (`http.Server`, `ListenAndServe`, `Serve`, `httptest`), gRPC servers | `http.DefaultTransport`, `http.Client` transports, gRPC dials | goroutines, through the goroutine that started them (Go 1.21+) |
+| Go | every function and method except `init` | `TestXxx(t *testing.T)`, with its subtests | `net/http` servers (`http.Server`, `ListenAndServe`, `Serve`, `httptest`), gRPC servers | `http.DefaultClient` (`http.Get`, `http.Post`), `http.Client` literals with or without a transport, gRPC dials | goroutines, through the goroutine that started them (Go 1.21+) |
 | Rust | every function except `const fn` | `#[test]`, `#[tokio::test]`, `#[rstest]`, `#[test_case]` and the like | axum 0.7+ and tonic 0.12+ through a tower layer, actix-web through `wrap_fn` | reqwest `.send()`, `tonic::Request::new` | `tokio::spawn`, `spawn_blocking`, `std::thread::spawn` |
 | C++ | every function except `constexpr` | gtest `TEST`, `TEST_F`, `TEST_P`, Catch2 and doctest `TEST_CASE`, `SCENARIO`, Boost.Test | cpp-httplib routes, grpc++ servers | cpp-httplib clients, `grpc::CreateChannel` | `std::thread`, `std::jthread`, `std::async` |
 | TypeScript | every function, method and arrow bound to a name | `it`, `test` and `specify` callbacks, under jest, vitest, mocha and `node --test` | Node `http` and `https` servers (express, fastify, koa and the rest), grpc-js servers | `http` and `https` requests (axios, got, node-fetch), `fetch`, grpc-js clients | every async continuation, through `AsyncLocalStorage` |
@@ -115,6 +115,8 @@ A test's record is written when the test ends. A service writes what its fixture
 - A Rust async test on a multi-threaded runtime is followed only when the tests run serially.
 - A grpc++ server binds the fixture on the thread that receives each call, so synchronous services are followed and callback services aren't. Its interceptor replaces any set on the builder before it.
 - In a project that also has `.c` files, `.h` files stay unprobed, because a C source might include them.
+- Go's `http.DefaultTransport` is left as it is, because code that asserts it is an `*http.Transport` panics on anything else (k8s.io/apimachinery does so as it loads). A client that a dependency builds on it sends no fixture, and neither does one made with `new(http.Client)`.
+- A function with syntax the parser cannot read gets no probe, and `ccc probe` lists it. `--strict` fails the run instead.
 - A Python function that opens with a block statement gets its count on a line of its own, so the lines after it shift in the copy. The records still carry each function's original line.
 - JavaScript files aren't probed, only TypeScript.
 

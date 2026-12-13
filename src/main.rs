@@ -223,6 +223,9 @@ enum Command {
         // the directory records name files from - the nearest ccc project or repository above PATH by default
         #[arg(long, value_name = "DIR")]
         root: Option<PathBuf>,
+        // fail when the parser could not read code a probe would have gone into, so a recording job notices
+        #[arg(long)]
+        strict: bool,
         #[arg(long, value_enum, default_value_t = OutputFormat::Text)]
         format: OutputFormat,
     },
@@ -562,13 +565,17 @@ fn run() -> Result<ExitCode> {
             };
             Ok(if gating > 0 { ExitCode::FAILURE } else { ExitCode::SUCCESS })
         }
-        Command::Probe { langs, path, out, kinds, force, root, format } => {
+        Command::Probe { langs, path, out, kinds, force, root, strict, format } => {
             let targets = langs.split(',').map(|l| parse_target(l.trim())).collect::<std::result::Result<Vec<_>, _>>().map_err(|e| anyhow!(e))?;
             let opts = codecache::probe::Options { targets, src: path, out, kinds, force, root };
             let report = codecache::probe::probe(&opts)?;
             match format {
                 OutputFormat::Text => print!("{}", report.describe()),
                 OutputFormat::Json => println!("{}", serde_json::to_string(&report)?),
+            }
+            if strict && !report.unreadable.is_empty() {
+                eprintln!("ccc probe --strict: the parser could not read {} spot(s), so the code there records nothing", report.unreadable.len());
+                return Ok(ExitCode::FAILURE);
             }
             Ok(ExitCode::SUCCESS)
         }

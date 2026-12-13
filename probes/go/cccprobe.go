@@ -51,9 +51,13 @@ var (
 	ticking sync.Once
 )
 
+// http.DefaultTransport stays the *http.Transport it is: code that asserts it as one would panic on anything else -
+// k8s.io/apimachinery does at its own init, which runs after this one, and `.(*http.Transport).Clone()` is common at
+// run time. http.DefaultClient carries the fixture instead, for http.Get and http.Post, and `ccc probe go` gives each
+// client literal in the module a Transport of its own
 func init() {
 	if dir != "" {
-		http.DefaultTransport = Transport(http.DefaultTransport)
+		http.DefaultClient.Transport = Transport(http.DefaultClient.Transport)
 	}
 }
 

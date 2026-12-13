@@ -1,4 +1,4 @@
-use super::{collect, dir_of, mapped, named_children, quote, relative, Cx, Prober, Report, Rewrite, Source, RUNTIME_DIR};
+use super::{dir_of, mapped, named_children, quote, readable, relative, Cx, Prober, Report, Rewrite, Source, RUNTIME_DIR};
 use anyhow::Result;
 use tree_sitter::Node;
 
@@ -29,6 +29,7 @@ impl Prober for Cpp {
         let mut rw = Rewrite::default();
         if self.c_sources && file.rel.ends_with(".h") {
             self.headers_left += 1;
+            rw.left = true;
             return Ok(rw);
         }
         for def in file.defs() {
@@ -49,10 +50,10 @@ impl Prober for Cpp {
         let (httplib, grpc) = (uses("httplib.h"), uses("grpcpp/") || uses("grpc++/"));
         let servers = if httplib { declared(file, &["httplib::Server", "httplib::SSLServer"]) } else { Vec::new() };
         let (mut httplib_used, mut grpc_used) = (false, false);
-        collect(file.root(), &mut |n| match n.kind() {
+        file.each(&mut |n| match n.kind() {
             "expression_statement" => {
                 if let Some(name) = catch_test(file, n) {
-                    if let Some(body) = n.next_named_sibling().filter(|b| b.kind() == "compound_statement") {
+                    if let Some(body) = n.next_named_sibling().filter(|b| b.kind() == "compound_statement" && readable(*b)) {
                         rw.edits.insert(body.start_byte() + 1, fixture(&name, file));
                         rw.fixtures += 1;
                     }
@@ -85,6 +86,7 @@ impl Prober for Cpp {
         let dir = dir_of(&file.rel);
         let (at, line) = include_at(file);
         rw.edits.insert(at, format!("#include {}\n#line {line}\n", quote(&relative(dir, &format!("{RUNTIME_DIR}/cpp/ccc_probe.hpp")))));
+        rw.header = Some(at);
         for (used, needle, header) in [(httplib_used, "httplib.h", "ccc_probe_httplib.hpp"), (grpc_used, "grpc", "ccc_probe_grpc.hpp")] {
             if !used {
                 continue;
@@ -156,7 +158,7 @@ fn constant(file: &Source, func: Node) -> bool {
 // the names declared with one of these types, local or member
 fn declared(file: &Source, types: &[&str]) -> Vec<String> {
     let mut out = Vec::new();
-    collect(file.root(), &mut |n| {
+    file.each(&mut |n| {
         if !matches!(n.kind(), "declaration" | "field_declaration") {
             return;
         }
@@ -285,7 +287,7 @@ fn is_guard(file: &Source, node: Node) -> bool {
 // the end of the line that includes a library, and the number of the line after it
 fn after_include(file: &Source, needle: &str) -> Option<(usize, usize)> {
     let mut found = None;
-    collect(file.root(), &mut |n| {
+    file.each(&mut |n| {
         if n.kind() == "preproc_include" && n.child_by_field_name("path").is_some_and(|p| file.text_of(p).contains(needle)) {
             found = Some(n);
         }

@@ -1,4 +1,4 @@
-use super::{child_of_kind, collect, dir_of, mapped, named_children, quote, relative, Cx, Prober, Report, Rewrite, Source, RUNTIME_DIR};
+use super::{child_of_kind, dir_of, mapped, named_children, quote, relative, Cx, Prober, Report, Rewrite, Source, RUNTIME_DIR};
 use anyhow::{bail, Result};
 use tree_sitter::Node;
 
@@ -97,7 +97,7 @@ impl Prober for Go {
             grpc: self.modules[m].grpc.then(|| file.import_name(GRPC_MODULE)).flatten(),
         };
         let mut grpc_probed = false;
-        collect(root, &mut |n| match n.kind() {
+        file.each(&mut |n| match n.kind() {
             "call_expression" => {
                 if let Some(wrapped) = wrap_call(file, n, &names, &mut rw) {
                     rw.wrapped += 1;
@@ -118,6 +118,7 @@ impl Prober for Go {
             module.grpc_probed = true;
         }
         rw.edits.insert(package.end_byte(), imports);
+        rw.header = Some(package.end_byte());
         module.probed = true;
         Ok(rw)
     }
@@ -271,9 +272,10 @@ fn wrap_literal(file: &Source, lit: Node, names: &Names, rw: &mut Rewrite) -> us
             }
         }
     }
-    // a client with no transport already sends through the default one, which the runtime wraps
-    if name == "Server" && keyed {
-        rw.edits.insert(body.start_byte() + 1, "Handler: cccprobe.Handler(nil), ");
+    // a server with no handler serves the default mux, and a client with no transport sends through the default one -
+    // which the runtime leaves alone, since code asserting it is an *http.Transport would panic on a wrapper
+    if keyed {
+        rw.edits.insert(body.start_byte() + 1, format!("{field}: {wrap}nil), "));
         return 1;
     }
     0
@@ -398,6 +400,8 @@ func serve(h web.Handler) {
 	_ = &web.Server{Addr: ":80", Handler: h}
 	_ = web.Server{Addr: ":81"}
 	_ = &web.Client{Transport: rt}
+	_ = web.Client{Timeout: 5}
+	_ = &web.Client{}
 	_ = web.ListenAndServe(":82", nil)
 }
 "#;
@@ -406,7 +410,19 @@ func serve(h web.Handler) {
         assert!(out.contains("Handler: cccprobe.Handler(h)}"), "{out}");
         assert!(out.contains("web.Server{Handler: cccprobe.Handler(nil), Addr: \":81\"}"), "{out}");
         assert!(out.contains("Transport: cccprobe.Transport(rt)}"), "{out}");
+        // the default transport stays as it is, so a client that would send through it gets a transport of its own
+        assert!(out.contains("web.Client{Transport: cccprobe.Transport(nil), Timeout: 5}"), "{out}");
+        assert!(out.contains("&web.Client{Transport: cccprobe.Transport(nil), }"), "{out}");
         assert!(out.contains("web.ListenAndServe(\":82\", cccprobe.Handler(nil))"), "{out}");
+    }
+
+    // code that asserts http.DefaultTransport is an *http.Transport - k8s.io/apimachinery at its init - panicked once the
+    // runtime replaced it
+    #[test]
+    fn the_runtime_leaves_the_default_transport_as_it_is() {
+        let code: Vec<&str> = RUNTIME.lines().filter(|l| !l.trim_start().starts_with("//")).collect();
+        assert!(!code.iter().any(|l| l.contains("http.DefaultTransport =")), "the runtime must not replace http.DefaultTransport");
+        assert!(code.iter().any(|l| l.trim() == "http.DefaultClient.Transport = Transport(http.DefaultClient.Transport)"));
     }
 
     #[test]

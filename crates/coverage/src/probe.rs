@@ -110,11 +110,42 @@ pub struct Report {
     pub edited: Vec<String>,
     // files left as they were, and why
     pub skipped: Vec<String>,
+    // code the parser could not read, so no probe went into it - a function, or the whole file
+    pub unreadable: Vec<Unreadable>,
     // how to record with the copy
     pub next: Vec<String>,
     // how each language's suites run - folded into `next`
     #[serde(skip)]
     pub(crate) run: Vec<String>,
+}
+
+// a spot the parser could not read, and what it cost - the function that keeps no probe for it, or the whole file
+#[derive(Debug, Serialize)]
+pub struct Unreadable {
+    // the file, by its path inside the copy
+    pub file: String,
+    pub line: usize,
+    pub col: usize,
+    // the function the map names that keeps no probe - none where the parser could not tell which function, if any,
+    // the spot is in: a declaration it cannot read is no function to it at all
+    pub function: Option<String>,
+    // no probe went in anywhere in the file: the spot is on or ahead of the line the runtime's import goes on
+    pub whole_file: bool,
+    // what the parser gave up on, cut to one short line
+    pub text: String,
+}
+
+impl Unreadable {
+    pub fn describe(&self) -> String {
+        let at = format!("{}:{}:{}", self.file, self.line, self.col);
+        match &self.function {
+            _ if self.whole_file => {
+                format!("{at}: has syntax the parser cannot read on or ahead of the line the runtime's import goes on, so no probe goes in the file ({})", self.text)
+            }
+            Some(function) => format!("{at}: {function} - has syntax the parser cannot read, so no probe goes in it ({})", self.text),
+            None => format!("{at}: has syntax the parser cannot read, so no probe goes in there ({})", self.text),
+        }
+    }
 }
 
 // one file's probes - the text with them in, and what went in
@@ -124,6 +155,10 @@ pub(crate) struct Rewrite {
     pub functions: usize,
     pub fixtures: usize,
     pub wrapped: usize,
+    // where the runtime's import went in - placed by reading the file's opening lines, so the parser must have read them
+    pub header: Option<usize>,
+    // the file is left on purpose - a declaration file, a build script - so what the parser could not read in it cost nothing
+    pub left: bool,
 }
 
 // what one language does to the copy - read its build files, probe each source file, then write the runtime
@@ -199,8 +234,59 @@ impl Source {
         &self.text[node.byte_range()]
     }
 
-    // every function the map names, with its node - the map's own name and owner are what the records use
+    // every function the map names that the parser read whole, with its node - the map's own name and owner are
+    // what the records use. A function with syntax the parser could not read keeps no probe, and `unreadable` says so
     pub fn defs(&self) -> Vec<Def<'_>> {
+        self.named_defs().into_iter().filter(|d| readable(d.node)).collect()
+    }
+
+    // every node the parser read whole, depth first - see `readable_nodes`
+    pub fn each<'s>(&'s self, f: &mut impl FnMut(Node<'s>)) {
+        readable_nodes(self.root(), f);
+    }
+
+    // the errors the parser made, outermost only, in the order they appear
+    pub fn errors(&self) -> Vec<Node<'_>> {
+        let mut out = Vec::new();
+        outermost_errors(self.root(), &mut out);
+        out
+    }
+
+    // what the parser could not read, and what it cost - a row for each function the map names that keeps no probe
+    // for it, then one for each spot outside every such function
+    pub fn unreadable(&self) -> Vec<Unreadable> {
+        let errors = self.errors();
+        if errors.is_empty() {
+            return Vec::new();
+        }
+        let sep = if matches!(self.lang, Language::Rust | Language::Cpp) { "::" } else { "." };
+        let within = |outer: Node, inner: Node| outer.start_byte() <= inner.start_byte() && inner.end_byte() <= outer.end_byte();
+        let mut told = vec![false; errors.len()];
+        let mut out = Vec::new();
+        for def in self.named_defs() {
+            // the errors inside the function, or the one it sits in
+            let hits: Vec<usize> = (0..errors.len()).filter(|&k| within(def.node, errors[k]) || within(errors[k], def.node)).collect();
+            let Some(&first) = hits.first() else { continue };
+            hits.iter().for_each(|&k| told[k] = true);
+            out.push(self.row(errors[first], Some(def.qualified(sep))));
+        }
+        for (k, error) in errors.iter().enumerate() {
+            if !told[k] {
+                out.push(self.row(*error, None));
+            }
+        }
+        out.sort_by_key(|u| (u.line, u.col));
+        out
+    }
+
+    // one spot the parser could not read, as the report names it
+    fn row(&self, error: Node, function: Option<String>) -> Unreadable {
+        let at = error.start_position();
+        Unreadable { file: self.rel.clone(), line: at.row + 1, col: at.column + 1, function, whole_file: false, text: snippet(&self.text, error) }
+    }
+
+    // every function the map names, with its node, whether or not the parser read it whole
+    fn named_defs(&self) -> Vec<Def<'_>> {
         let mut nodes = Vec::new();
         let kinds = self.lang.func_kinds();
         collect(self.root(), &mut |n| {
@@ -527,7 +613,54 @@ fn broken(node: Node) -> bool {
     found
 }
 
-// parse one copied file for the rewrite - `None` when there is nothing a probe could go into
+// a node the parser read whole - no error below it, and none it sits in
+pub(crate) fn readable(node: Node) -> bool {
+    !broken(node) && !std::iter::successors(node.parent(), |p| p.parent()).any(|p| p.is_error())
+}
+
+// every node under `node` the parser read whole, depth first - an error's subtree is passed over, and a node with an
+// error below it is walked through but never handed to `f`, so no edit lands in text the parser had to guess at
+fn readable_nodes<'t>(node: Node<'t>, f: &mut impl FnMut(Node<'t>)) {
+    if !broken(node) {
+        return collect(node, f);
+    }
+    if node.is_error() {
+        return;
+    }
+    let mut cursor = node.walk();
+    for child in node.children(&mut cursor) {
+        readable_nodes(child, f);
+    }
+}
+
+// the error nodes under `node`, outermost only
+fn outermost_errors<'t>(node: Node<'t>, out: &mut Vec<Node<'t>>) {
+    if !node.has_error() {
+        return;
+    }
+    if node.is_error() {
+        out.push(node);
+        return;
+    }
+    let mut cursor = node.walk();
+    for child in node.children(&mut cursor) {
+        outermost_errors(child, out);
+    }
+}
+
+// what the parser gave up on, cut to one short line - the line it starts on when the error holds no text of its own
+fn snippet(text: &str, node: Node) -> String {
+    let own = text[node.byte_range()].lines().map(str::trim).find(|l| !l.is_empty());
+    let line = own.or_else(|| text[node.start_byte()..].lines().next().map(str::trim)).unwrap_or_default();
+    let line = line.split_whitespace().collect::<Vec<_>>().join(" ");
+    match line.char_indices().nth(40) {
+        Some((cut, _)) => format!("{}…", &line[..cut]),
+        None => line,
+    }
+}
+
+// parse one copied file for the rewrite - `None` when there is nothing a probe could go into. A file with syntax
+// the parser cannot read is still kept: only the functions it could not read go without probes
 fn source(cx: &Cx, rel: &str, lang: Language) -> Result<Option<Source>> {
     let Ok(text) = std::fs::read_to_string(cx.out.join(rel)) else {
         return Ok(None);
@@ -541,9 +674,6 @@ fn source(cx: &Cx, rel: &str, lang: Language) -> Result<Option<Source>> {
     let mut parser = Parser::new();
     parser.set_language(&lang.ts_language())?;
     let tree = parser.parse(&text, None).context("not parseable")?;
-    if broken(tree.root_node()) {
-        bail!("has syntax the parser cannot read, so no probe goes in");
-    }
     let path = cx.record_path(rel);
     Ok(Some(Source {
         test: is_test_path(&path),
@@ -637,17 +767,33 @@ fn probe_target(cx: &Cx, report: &mut Report) -> Result<()> {
                 continue;
             }
         };
-        match prober.rewrite(cx, &file) {
-            Ok(rewrite) if !rewrite.edits.is_empty() => {
-                report.functions += rewrite.functions;
-                report.fixtures += rewrite.fixtures;
-                report.wrapped += rewrite.wrapped;
-                report.files += 1;
-                cx.write(&rel, &rewrite.edits.apply(&file.text))?;
+        let rewrite = match prober.rewrite(cx, &file) {
+            Ok(rewrite) => rewrite,
+            Err(e) => {
+                report.skipped.push(format!("{rel}: {e:#}"));
+                continue;
             }
-            Ok(_) => {}
-            Err(e) => report.skipped.push(format!("{rel}: {e:#}")),
+        };
+        if rewrite.left {
+            continue;
         }
+        // the runtime's import goes where the file's opening lines say - read through an error there, it could land anywhere
+        let first = file.errors().first().copied();
+        if let (Some(at), Some(error)) = (rewrite.header, first) {
+            if error.start_position().row <= file.text[..at].matches('\n').count() {
+                report.unreadable.push(Unreadable { whole_file: true, ..file.row(error, None) });
+                continue;
+            }
+        }
+        report.unreadable.extend(file.unreadable());
+        if rewrite.edits.is_empty() {
+            continue;
+        }
+        report.functions += rewrite.functions;
+        report.fixtures += rewrite.fixtures;
+        report.wrapped += rewrite.wrapped;
+        report.files += 1;
+        cx.write(&rel, &rewrite.edits.apply(&file.text))?;
     }
     prober.finish(cx, report)
 }
@@ -668,7 +814,8 @@ impl Report {
         if !self.prefix.is_empty() {
             out.push_str(&format!("records name files from the repository root - under {}\n", self.prefix.trim_end_matches('/')));
         }
-        for (title, rows) in [("runtime", &self.runtime), ("edited", &self.edited), ("left as they were", &self.skipped)] {
+        let left: Vec<String> = self.skipped.iter().cloned().chain(self.unreadable.iter().map(Unreadable::describe)).collect();
+        for (title, rows) in [("runtime", &self.runtime), ("edited", &self.edited), ("left as they were", &left)] {
             if rows.is_empty() {
                 continue;
             }
@@ -782,6 +929,88 @@ mod tests {
         assert!(catch2.root_node().has_error() && !broken(catch2.root_node()));
         let garbage = parser.parse("int f( { ] }\n", None).unwrap();
         assert!(broken(garbage.root_node()));
+    }
+
+    // go 1.26 lets `new` take an expression - the vendored grammar reads it (vendor/tree-sitter-go/CCC-PATCH.md)
+    #[test]
+    fn go_1_26_new_takes_an_expression_as_well_as_a_type() {
+        let mut parser = Parser::new();
+        parser.set_language(&Language::Go.ts_language()).unwrap();
+        let src = "package p\n\nfunc f(v int64) *int32 { return new(int32(v)) }\n\nfunc g(x X) { _ = new(\"s\"); _ = new(h()); _ = new(T{}); _ = new(x.Y().Z()); _ = new(map[string]string{\"k\": \"v\"}) }\n";
+        assert!(!broken(parser.parse(src, None).unwrap().root_node()));
+        // an argument that reads as a type as well keeps the tree it had before go 1.26
+        let typed = parser.parse("package p\n\nvar a, b, c, d = new(T), new(pkg.T), new(T[int]), new(*T)\n", None).unwrap();
+        let mut kinds = Vec::new();
+        collect(typed.root_node(), &mut |n| {
+            if n.is_named() && n.parent().is_some_and(|p| p.kind() == "argument_list") {
+                kinds.push(n.kind());
+            }
+        });
+        assert_eq!(kinds, ["type_identifier", "qualified_type", "generic_type", "pointer_type"]);
+    }
+
+    // a go module of `files` under the temp dir, probed into a copy beside it - the directory to remove, and the report
+    fn probe_go(name: &str, files: &[(&str, &str)]) -> (PathBuf, Report) {
+        let dir = std::env::temp_dir().join(format!("ccc-probe-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let src = dir.join("src");
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::write(src.join("go.mod"), "module example.com/shop\n\ngo 1.26\n").unwrap();
+        for (rel, text) in files {
+            std::fs::write(src.join(rel), text).unwrap();
+        }
+        let opts = Options { targets: vec![Target::Go], src: src.clone(), out: dir.join("out"), kinds: Vec::new(), force: false, root: Some(src) };
+        let report = probe(&opts).unwrap();
+        (dir, report)
+    }
+
+    // bugs/probe-go-skips-silently.md - both files were left whole, and nothing said so but one line each
+    #[test]
+    fn a_go_file_using_new_with_an_expression_is_probed_like_any_other() {
+        let (dir, report) = probe_go(
+            "new-expr",
+            &[
+                ("ptr.go", "package shop\n\nfunc Ptr(v int64) *int32 { return new(int32(v)) }\n"),
+                ("ptr_test.go", "package shop\n\nimport \"testing\"\n\nfunc TestPtr(t *testing.T) {\n\tif got := Ptr(5); *got != 5 {\n\t\tt.Fatalf(\"got %d\", *got)\n\t}\n\t_ = new(\"s\")\n}\n"),
+            ],
+        );
+        let described = report.describe();
+        assert_eq!((report.functions, report.fixtures, report.files), (1, 1, 2), "{described}");
+        assert!(report.unreadable.is_empty(), "{described}");
+        let test = std::fs::read_to_string(dir.join("out/ptr_test.go")).unwrap();
+        assert!(test.contains("func TestPtr(t *testing.T) { cccprobe.Test(t, \"ptr_test.go\", \"unit\");\n"), "{test}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // syntax the grammar has yet to catch up with costs the functions it sits in, not the file - and the report names each
+    #[test]
+    fn only_what_the_parser_cannot_read_goes_without_probes() {
+        let (dir, report) = probe_go(
+            "unreadable",
+            &[
+                // a generic method is go 1.27, past what the grammar reads - to the parser it is no function at all
+                ("shop.go", "package shop\n\nfunc Before() {}\n\nfunc (s *Store) Get[T any](id string) T { var v T; return v }\n\nfunc After() {}\n"),
+                ("shop_test.go", "package shop\n\nimport \"testing\"\n\nfunc TestBefore(t *testing.T) { Before() }\n\nfunc TestBroken(t *testing.T) {\n\t_ = 1 ) 2\n}\n\nfunc TestAfter(t *testing.T) { After() }\n"),
+                // read through an error on the package line, the import could land anywhere - so nothing goes in
+                ("top.go", "package shop; import ]\n\nfunc Top() {}\n"),
+            ],
+        );
+        let described = report.describe();
+        assert_eq!((report.functions, report.fixtures, report.files), (2, 2, 2), "{described}");
+        let shop = std::fs::read_to_string(dir.join("out/shop.go")).unwrap();
+        assert!(shop.contains("func Before() { cccprobe.Hit(\"shop.go\", \"Before\", 3);}"), "{shop}");
+        assert!(shop.contains("func After() { cccprobe.Hit(\"shop.go\", \"After\", 7);}"), "{shop}");
+        assert!(shop.contains("\nfunc (s *Store) Get[T any](id string) T { var v T; return v }\n"), "{shop}");
+        let test = std::fs::read_to_string(dir.join("out/shop_test.go")).unwrap();
+        assert!(test.contains("func TestBefore(t *testing.T) { cccprobe.Test(t, ") && test.contains("func TestAfter(t *testing.T) { cccprobe.Test(t, "), "{test}");
+        assert!(test.contains("func TestBroken(t *testing.T) {\n\t_ = 1 ) 2\n}"), "{test}");
+        assert_eq!(std::fs::read_to_string(dir.join("out/top.go")).unwrap(), "package shop; import ]\n\nfunc Top() {}\n");
+        let rows: Vec<(&str, usize, usize, Option<&str>, bool)> =
+            report.unreadable.iter().map(|u| (u.file.as_str(), u.line, u.col, u.function.as_deref(), u.whole_file)).collect();
+        assert_eq!(rows, [("shop.go", 5, 1, None, false), ("shop_test.go", 8, 6, Some("TestBroken"), false), ("top.go", 1, 15, None, true)], "{described}");
+        assert!(described.contains("  shop_test.go:8:6: TestBroken - has syntax the parser cannot read, so no probe goes in it ("), "{described}");
+        assert!(described.contains("  top.go:1:15: has syntax the parser cannot read on or ahead of the line the runtime's import goes on"), "{described}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
